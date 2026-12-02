@@ -1,0 +1,58 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --fp-bg: #f3f4f2;
+  --fp-surface: #ffffff;
+  --fp-border: #dee1df;
+  --fp-ink: #1b1f1e;
+  --fp-muted: #5f6462;
+  --fp-mint: #6acca4;
+  --fp-mint-soft: #e3f5ec;
+  --fp-mint-deep: #1e7a57;
+}
+
+body {
+  background-color: var(--fp-bg);
+  color: var(--fp-ink);
+  font-family: var(--font-inter), "Inter", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Print / PDF Styling inspired by Industrial Technical Specification Datasheet */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm 12mm 14mm 12mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #1b1f1e !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .print-break-inside-avoid {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-page-break {
+    break-before: page;
+    page-break-before: always;
+  }
+}
+
+.print-only {
+  display: none;
+}
