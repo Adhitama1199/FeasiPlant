@@ -141,9 +141,13 @@ export function CompareModal({
                   {history.map((item) => (
                     <td key={item.projectId} className="p-3">
                       {item.economics
-                        ? item.economics.paybackRangeYears[0] >= 99
+                        ? item.economics.paybackPointYears >= 99
                           ? "Tidak balik modal"
-                          : `${item.economics.paybackRangeYears[0]}–${item.economics.paybackRangeYears[1]} thn · IRR ${item.economics.irrRangePct[0]}–${item.economics.irrRangePct[1]}%`
+                          : `±${item.economics.paybackPointYears} thn (harga dasar) · IRR ${
+                              item.economics.baseIrrPct !== undefined
+                                ? `${item.economics.baseIrrPct}%`
+                                : `${item.economics.irrRangePct[0]}–${item.economics.irrRangePct[1]}%`
+                            }${item.economics.priceRiskWarning ? " · ⚠ sensitif harga" : ""}`
                         : "—"}
                     </td>
                   ))}

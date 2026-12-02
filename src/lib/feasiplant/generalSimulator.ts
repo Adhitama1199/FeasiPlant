@@ -1,12 +1,28 @@
+import { OPERATING_DAYS_PER_YEAR, OPERATING_HOURS_PER_YEAR } from "./constants";
 import { normalizeCapacityToTpa } from "./dmeSimulator";
 import { callStructuredJsonLlm } from "./llmClient";
+import { buildPriceRiskWarning, isLossScenario } from "./priceRisk";
 import {
   DmeSimulationResult,
   EconomicsResult,
   FeasiPlantInput,
   SensitivityScenario,
+  SourcedBadge,
   SupplierEntry,
 } from "./types";
+
+const GENERIC_BATTERY_LIMIT =
+  "Batas lingkup belum ditetapkan: perhitungan hanya mencakup reaktor dan pemisahan utama; semua bahan baku dianggap dibeli dari luar batas pabrik.";
+const GENERIC_MODEL_GAP =
+  "Kesetimbangan fasa/reaksi rinci dan deaktivasi katalis belum dimodelkan; konversi memakai nilai acuan template.";
+
+/** "Hidrogen Sintesis (H₂)" → "H₂"; "Etanol Industri (96%)" → "Etanol Industri". */
+export function shortFeedName(name: string): string {
+  if (/^bahan baku utama/i.test(name.trim())) return "bahan baku utama";
+  const inParen = name.match(/\(([^)]+)\)/)?.[1]?.trim();
+  if (inParen && /[A-Za-z]/.test(inParen) && !inParen.includes("%")) return inParen;
+  return name.replace(/\s*\([^)]*\)\s*/g, " ").trim();
+}
 
 export interface GeneralProcessSpec {
   productNormalized: string;
@@ -15,6 +31,12 @@ export interface GeneralProcessSpec {
   catalyst: string;
   reactorType: string;
   separationUnitLabel: string;
+  /** Batas lingkup (battery limit) template: unit apa yang dihitung & apa yang dibeli. */
+  batteryLimit: string;
+  /** Fenomena yang belum dimodelkan, relevan untuk template ini. */
+  modelGapNote: string;
+  /** false jika template tidak punya data pemasok (skor lokasi tidak dihitung). */
+  hasSupplierData: boolean;
   primaryFeed: {
     name: string;
     mw: number;
@@ -59,6 +81,11 @@ const BUILTIN_GENERAL_SPECS: Array<{ keywords: string[]; spec: GeneralProcessSpe
       catalyst: "Resin Penukar Ion Asam Kuat (Amberlyst-15)",
       reactorType: "Reaktor Fixed-Bed / Reactive Distillation",
       separationUnitLabel: "Kolom Dekanter & Distilasi Azeotrop",
+      batteryLimit:
+        "Hanya unit esterifikasi & pemurnian; asam asetat glasial dan etanol dibeli dari luar batas pabrik.",
+      modelGapNote:
+        "Azeotrop etil asetat–etanol–air pada pemurnian dan deaktivasi resin katalis belum dimodelkan secara detail.",
+      hasSupplierData: true,
       primaryFeed: {
         name: "Asam Asetat Glasial",
         mw: 60.05,
@@ -101,6 +128,11 @@ const BUILTIN_GENERAL_SPECS: Array<{ keywords: string[]; spec: GeneralProcessSpe
       catalyst: "Besi Terpromosi (Fe₃O₄ / K₂O-Al₂O₃)",
       reactorType: "Multi-Bed Quench Converter",
       separationUnitLabel: "Kondensor Tekanan Tinggi & Separator NH₃",
+      batteryLimit:
+        "Hanya loop sintesis NH₃; H₂ dan N₂ dibeli dari luar batas pabrik (tidak termasuk unit pembuatan syngas/reformer dan pemisahan udara, yang biasanya porsi biaya terbesar pabrik amonia).",
+      modelGapNote:
+        "Kesetimbangan NH₃ pada tekanan tinggi, akumulasi gas inert di loop (purge), dan deaktivasi katalis besi belum dimodelkan secara detail.",
+      hasSupplierData: true,
       primaryFeed: {
         name: "Hidrogen Sintesis (H₂)",
         mw: 2.016,
@@ -143,6 +175,11 @@ const BUILTIN_GENERAL_SPECS: Array<{ keywords: string[]; spec: GeneralProcessSpe
       catalyst: "Natrium Metoksida (CH₃ONa) Homogen",
       reactorType: "Reaktor CSTR Berseri",
       separationUnitLabel: "Dekanter Gliserol & Vacuum Dryer FAME",
+      batteryLimit:
+        "Hanya unit transesterifikasi & pemurnian FAME; RBDPO dan metanol dibeli dari luar batas pabrik (tidak termasuk pengolahan CPO dan pemurnian gliserol).",
+      modelGapNote:
+        "Kandungan asam lemak bebas & air pada minyak (risiko penyabunan dengan katalis basa) dan pemisahan gliserol belum dimodelkan secara detail.",
+      hasSupplierData: true,
       primaryFeed: {
         name: "Refined Bleached Deodorized Palm Oil (RBDPO)",
         mw: 847.3,
@@ -185,6 +222,11 @@ const BUILTIN_GENERAL_SPECS: Array<{ keywords: string[]; spec: GeneralProcessSpe
       catalyst: "Cu/ZnO/Al₂O₃",
       reactorType: "Boiling-Water Tubular Reactor",
       separationUnitLabel: "Flash Gas-Cair & Kolom Distilasi Pemurnian",
+      batteryLimit:
+        "Hanya loop sintesis & distilasi metanol; CO dan H₂ (syngas) dibeli dari luar batas pabrik (tidak termasuk unit reforming gas alam).",
+      modelGapNote:
+        "Kesetimbangan CO/CO₂/H₂ (termasuk reaksi water-gas shift) dan deaktivasi katalis Cu/ZnO belum dimodelkan secara detail.",
+      hasSupplierData: true,
       primaryFeed: {
         name: "Karbon Monoksida Syngas (CO)",
         mw: 28.01,
@@ -227,6 +269,11 @@ const BUILTIN_GENERAL_SPECS: Array<{ keywords: string[]; spec: GeneralProcessSpe
       catalyst: "Non-katalitik (Burner Kuarsa/Grafit)",
       reactorType: "HCl Synthesis Burner & Falling-Film Absorber",
       separationUnitLabel: "Menara Absorber Adiabatik & Tail-Gas Scrubber",
+      batteryLimit:
+        "Hanya burner sintesis HCl & absorber; Cl₂ dan H₂ dibeli dari luar batas pabrik (tidak termasuk unit klor-alkali).",
+      modelGapNote:
+        "Kesetimbangan absorpsi HCl–air dan pengendalian rasio H₂/Cl₂ di burner belum dimodelkan secara detail.",
+      hasSupplierData: true,
       primaryFeed: {
         name: "Gas Klorin (Cl₂)",
         mw: 70.9,
@@ -269,6 +316,11 @@ const BUILTIN_GENERAL_SPECS: Array<{ keywords: string[]; spec: GeneralProcessSpe
       catalyst: "Vanadium Pentoksida (V₂O₅)",
       reactorType: "Multi-Bed Adiabatic Catalytic Converter",
       separationUnitLabel: "Menara Absorpsi Interpass & Final",
+      batteryLimit:
+        "Pembakaran belerang, konverter katalitik, & menara absorpsi; belerang cair dibeli dari luar batas pabrik.",
+      modelGapNote:
+        "Konversi SO₂→SO₃ per bed katalis dan pemulihan panas (steam ekspor) belum dimodelkan secara detail.",
+      hasSupplierData: true,
       primaryFeed: {
         name: "Belerang Cair (Sulfur)",
         mw: 32.06,
@@ -313,7 +365,7 @@ Susun parameter reaksi & proses industri paling standar dan terbukti secara kome
     feedstockHint ? ` (preferensi bahan baku: "${feedstockHint}")` : ""
   }.
 
-Pastikan stoikiometri masuk akal secara massa molekul dan harga dalam Rupiah/kg realistis untuk pasar industri Indonesia (kurs ~Rp 16.000/USD).
+Pastikan stoikiometri masuk akal secara massa molekul dan harga dalam Rupiah/kg realistis untuk industri di Indonesia (kurs ~Rp 16.000/USD). Jangan memakai kata "pasar" dalam teks apa pun.
 Balas HANYA dalam JSON valid sesuai struktur persis berikut:
 {
   "productNormalized": "Nama Produk (Rumus Kimia)",
@@ -322,6 +374,7 @@ Balas HANYA dalam JSON valid sesuai struktur persis berikut:
   "catalyst": "Nama katalis standar (atau Non-katalitik)",
   "reactorType": "Jenis reaktor industri standar",
   "separationUnitLabel": "Unit pemisahan utama (mis. Kolom Distilasi / Absorber / Kristaliser)",
+  "batteryLimit": "1 kalimat batas lingkup: unit apa yang dihitung dan bahan apa yang dibeli dari luar batas pabrik",
   "primaryFeed": {
     "name": "Bahan baku utama 1",
     "mw": 60.0,
@@ -362,6 +415,12 @@ Balas HANYA dalam JSON valid sesuai struktur persis berikut:
   // Sanitize numeric bounds so AI never breaks downstream math
   return {
     ...d,
+    batteryLimit:
+      typeof d.batteryLimit === "string" && d.batteryLimit.trim()
+        ? `${d.batteryLimit.trim()} (disusun AI, perlu verifikasi)`
+        : GENERIC_BATTERY_LIMIT,
+    modelGapNote: GENERIC_MODEL_GAP,
+    hasSupplierData: true,
     primaryFeed: {
       ...d.primaryFeed,
       mw: Math.max(2, Number(d.primaryFeed.mw) || 50),
@@ -420,8 +479,12 @@ function buildGenericFallbackSpec(productName: string): GeneralProcessSpec {
     catalyst: "Katalis Heterogen Industri",
     reactorType: "Reaktor Kontinu (Fixed-Bed / CSTR)",
     separationUnitLabel: "Unit Pemisahan & Pemurnian",
+    batteryLimit: GENERIC_BATTERY_LIMIT,
+    modelGapNote: GENERIC_MODEL_GAP,
+    // Template generik tidak punya data pemasok nyata → lokasi tidak diskor.
+    hasSupplierData: false,
     primaryFeed: {
-      name: `Bahan Baku Utama (${productName.trim()})`,
+      name: `Bahan Baku Utama (untuk ${productName.trim()})`,
       mw: 64,
       stoichMoles: 1.15,
       priceRpPerKg: 8500,
@@ -464,7 +527,7 @@ export async function runGeneralProductSimulation(input: FeasiPlantInput): Promi
     (await buildSpecViaAi(input.productName, input.feedstockSource)) ??
     buildGenericFallbackSpec(input.productName);
 
-  const operatingHoursPerYear = 7920; // 330 days * 24 h
+  const operatingHoursPerYear = OPERATING_HOURS_PER_YEAR; // konstanta tunggal (330 hari × 24 jam)
   const capacityTpa = Math.round(
     normalizeCapacityToTpa(input.capacityValue, input.capacityUnit)
   );
@@ -808,7 +871,13 @@ export async function runGeneralProductSimulation(input: FeasiPlantInput): Promi
       footnote: `${spec.reactionEquation} · Aliran samping (${spec.byproductName}): ${byproductAndPurgeKgPerHr.toLocaleString(
         "id-ID"
       )} kg/jam.`,
+      templateLabel: builtin ? spec.productNormalized : `${spec.productNormalized} (template generik)`,
+      topologyLabel: "Topologi template Mode Eksplorasi",
+      recycleFromLabel: `Dari S-01 (${spec.separationUnitLabel})`,
+      recycleToLabel: "Kembali ke E-01",
     },
+    batteryLimit: spec.batteryLimit,
+    modelGapNote: spec.modelGapNote,
     badge: {
       source: sourceLabel,
       confidence: builtin ? "sedang" : "rendah",
@@ -834,38 +903,40 @@ export async function runGeneralProductSimulation(input: FeasiPlantInput): Promi
       (spec.coFeed ? coFeedKgPerHr * spec.coFeed.priceRpPerKg : 0)) *
     operatingHoursPerYear;
 
-  const annualUtilityAndFixedRp =
+  const annualUtilityRp =
     (totalSteamKgPerHr * 320 + totalCoolingWaterKgPerHr * 3.5) *
-      operatingHoursPerYear +
-    fciBillionRp * TO_B * 0.14;
+    operatingHoursPerYear;
+  const annualFixedRp = fciBillionRp * TO_B * 0.14;
 
   const annualProductionCostBillionRp = Number(
-    ((annualFeedCostRp + annualUtilityAndFixedRp) / TO_B).toFixed(2)
+    ((annualFeedCostRp + annualUtilityRp + annualFixedRp) / TO_B).toFixed(2)
   );
-  const annualRevenueBillionRp = Number(
-    (
-      (productStreamKgPerHr *
-        operatingHoursPerYear *
-        spec.mainProduct.priceRpPerKg) /
-      TO_B
-    ).toFixed(2)
-  );
+  // Volume jual = kapasitas input (konstanta jam operasi tunggal) → pendapatan = kapasitas × harga
+  const annualSalesKg = capacityTpa * 1000;
+  const annualRevenueRp = annualSalesKg * spec.mainProduct.priceRpPerKg;
+  const annualRevenueBillionRp = Number((annualRevenueRp / TO_B).toFixed(2));
+
+  const feedNames = spec.coFeed
+    ? `${shortFeedName(spec.primaryFeed.name)} + ${shortFeedName(spec.coFeed.name)}`
+    : shortFeedName(spec.primaryFeed.name);
 
   const buildScenario = (
     label: string,
+    riskPhrase: string,
+    isBase: boolean,
     prodMult: number,
     feedMult: number
   ): SensitivityScenario => {
-    const revB = annualRevenueBillionRp * prodMult;
+    const revB = (annualRevenueRp * prodMult) / TO_B;
     const feedDiffB = (annualFeedCostRp * (feedMult - 1)) / TO_B;
     const grossB = revB - (annualProductionCostBillionRp + feedDiffB);
     const netB = grossB > 0 ? grossB * 0.75 : grossB;
     const roiPct = Number(((netB / tciPointBillionRp) * 100).toFixed(1));
     const cashflowB = netB + fciBillionRp * 0.07;
     const paybackYears =
-      cashflowB > 0 ? Number((tciPointBillionRp / cashflowB).toFixed(2)) : 99;
+      cashflowB > 0 && netB > 0 ? Number((tciPointBillionRp / cashflowB).toFixed(2)) : 99;
     const irrPct =
-      cashflowB > 0
+      paybackYears < 99
         ? Number(Math.max(-15, Math.min(80, roiPct * 1.06)).toFixed(1))
         : -20;
 
@@ -877,33 +948,68 @@ export async function runGeneralProductSimulation(input: FeasiPlantInput): Promi
       roiPct,
       irrPct,
       viable: paybackYears <= 5 && roiPct >= 11,
+      isBase,
+      isLoss: isLossScenario(roiPct, paybackYears),
+      riskPhrase,
     };
   };
 
+  const productShort = spec.mainProduct.shortName;
   const lowS = buildScenario(
-    `Harga ${spec.mainProduct.shortName} −20%`,
+    `Harga ${productShort} −20%`,
+    `harga ${productShort} turun 20%`,
+    false,
     0.8,
     1.0
   );
   const baseS = buildScenario(
-    `Harga ${spec.mainProduct.shortName} dasar (Rp ${spec.mainProduct.priceRpPerKg.toLocaleString(
+    `Harga ${productShort} dasar (Rp ${spec.mainProduct.priceRpPerKg.toLocaleString(
       "id-ID"
     )}/kg)`,
+    `harga ${productShort} dasar`,
+    true,
     1.0,
     1.0
   );
   const highS = buildScenario(
-    `Harga ${spec.mainProduct.shortName} +20%`,
+    `Harga ${productShort} +20%`,
+    `harga ${productShort} naik 20%`,
+    false,
     1.2,
     1.0
   );
   const feedHighS = buildScenario(
-    `Harga bahan baku +20%`,
+    `Harga bahan baku (${feedNames}) +20%`,
+    `harga bahan baku (${feedNames}) naik 20%`,
+    false,
     1.0,
     1.2
   );
+  const sensitivity = [lowS, baseS, highS, feedHighS];
 
-  const profitable = baseS.paybackYears < 99;
+  const profitable = !baseS.isLoss;
+  // BEP dari pembagian biaya tetap (14% FCI/th) vs variabel (bahan baku + utilitas)
+  const contributionRp = annualRevenueRp - (annualFeedCostRp + annualUtilityRp);
+  const bepRaw = contributionRp > 0 ? (annualFixedRp / contributionRp) * 100 : Infinity;
+  const bepReached = Number.isFinite(bepRaw) && bepRaw <= 100;
+
+  const priceSourceLabel = spec.fromAiProvider
+    ? `Data contoh · estimasi AI (${spec.fromAiProvider}), perlu verifikasi`
+    : builtin
+    ? "Data contoh · tabel harga indikatif template FeasiPlant"
+    : "Data contoh · asumsi heuristik FeasiPlant";
+  const priceBadge: SourcedBadge = {
+    source: priceSourceLabel,
+    confidence: "rendah",
+    isExampleData: true,
+  };
+  const feedPriceNote = [
+    `${spec.primaryFeed.name}: Rp ${spec.primaryFeed.priceRpPerKg.toLocaleString("id-ID")}/kg`,
+    ...(spec.coFeed
+      ? [`${spec.coFeed.name}: Rp ${spec.coFeed.priceRpPerKg.toLocaleString("id-ID")}/kg`]
+      : []),
+  ].join(" · ");
+
   const economics: EconomicsResult = {
     scalingFactorSixTenths: Number(capexScale.toFixed(3)),
     baselineCapacityTpa: 27000,
@@ -923,8 +1029,7 @@ export async function runGeneralProductSimulation(input: FeasiPlantInput): Promi
     annualProductionCostBillionRp,
     annualRevenueBillionRp,
     grossMarginPerKgDmeRp: Math.round(
-      (annualRevenueBillionRp * TO_B - annualFeedCostRp) /
-        Math.max(1, productStreamKgPerHr * operatingHoursPerYear)
+      (annualRevenueRp - annualFeedCostRp) / Math.max(1, annualSalesKg)
     ),
     paybackRangeYears: profitable
       ? [
@@ -932,45 +1037,79 @@ export async function runGeneralProductSimulation(input: FeasiPlantInput): Promi
           Number((baseS.paybackYears * 1.5).toFixed(1)),
         ]
       : [99, 99],
-    paybackPointYears: baseS.paybackYears,
-    roiRangePct: [
-      Number((baseS.roiPct / 1.5).toFixed(1)),
-      Number((baseS.roiPct / 0.7).toFixed(1)),
-    ],
-    irrRangePct: [
-      Number((baseS.irrPct / 1.5).toFixed(1)),
-      Number(Math.min(85, baseS.irrPct / 0.7).toFixed(1)),
-    ],
-    bepPct: profitable ? 52.0 : 95.0,
-    sensitivity: [lowS, baseS, highS, feedHighS],
+    paybackPointYears: profitable ? baseS.paybackYears : 99,
+    roiRangePct: profitable
+      ? [
+          Number((baseS.roiPct / 1.5).toFixed(1)),
+          Number((baseS.roiPct / 0.7).toFixed(1)),
+        ]
+      : [baseS.roiPct, baseS.roiPct],
+    irrRangePct: profitable
+      ? [
+          Number((baseS.irrPct / 1.5).toFixed(1)),
+          Number(Math.min(85, baseS.irrPct / 0.7).toFixed(1)),
+        ]
+      : [baseS.irrPct, baseS.irrPct],
+    bepPct: bepReached ? Number(bepRaw.toFixed(1)) : 100,
+    bepReached,
+    sensitivity,
+    baseRoiPct: baseS.roiPct,
+    baseIrrPct: baseS.irrPct,
+    rangeBasisNote:
+      "Rentang hanya mencerminkan ketidakpastian TCI Kelas 5 (−30% s.d. +50%) pada harga dasar; efek harga ±20% ada di tabel sensitivitas.",
+    priceRiskWarning: buildPriceRiskWarning(sensitivity),
+    operatingDaysPerYear: OPERATING_DAYS_PER_YEAR,
+    operatingHoursPerYear,
+    annualSalesTonnes: capacityTpa,
+    productLabel: productShort,
+    productPriceRpPerKg: spec.mainProduct.priceRpPerKg,
+    productPriceBadge: priceBadge,
+    feedPriceNote,
+    feedPriceBadge: priceBadge,
+    batteryLimit: spec.batteryLimit,
     costIndexNote:
-      "Estimasi ekonomi menggunakan korelasi skala 0,6 Kelas 5 AACE dan harga indikatif pasar Indonesia (Data Contoh). Wajib divalidasi dengan penawaran vendor & kuotasi bahan baku aktual.",
+      "Estimasi ekonomi menggunakan korelasi skala 0,6 Kelas 5 AACE dan harga indikatif (Data Contoh). Pendapatan = kapasitas input × harga produk pada basis jam operasi yang sama dengan laju umpan, bahan baku, dan utilitas. BEP dihitung dari biaya tetap (14% FCI/th) vs biaya variabel (bahan baku + utilitas). Wajib divalidasi dengan penawaran vendor & kuotasi bahan baku aktual.",
     badge: {
       source: spec.fromAiProvider
-        ? `Estimasi Kelas 5 (${spec.fromAiProvider} + Solver Python)`
+        ? `Estimasi Kelas 5 (${spec.fromAiProvider} + Solver FeasiPlant)`
         : "Estimasi Kelas 5 (Template Eksplorasi)",
       confidence: "rendah",
       isExampleData: true,
     },
   };
 
+  const supplierBadge: SourcedBadge = {
+    source: spec.fromAiProvider
+      ? `Estimasi AI (${spec.fromAiProvider}) · perlu verifikasi`
+      : "Tabel harga indikatif template FeasiPlant",
+    confidence: "rendah",
+    isExampleData: true,
+  };
   const suppliers: SupplierEntry[] = [
     {
       supplierName: spec.primaryFeed.supplierName,
       material: spec.primaryFeed.name,
       location: spec.primaryFeed.supplierLocation,
       puritySpec: "Grade Industri Standar",
-      referencePriceText: `± Rp ${spec.primaryFeed.priceRpPerKg.toLocaleString(
+      referencePriceText: `${shortFeedName(spec.primaryFeed.name)}: ± Rp ${spec.primaryFeed.priceRpPerKg.toLocaleString(
         "id-ID"
-      )} / kg (estimasi)`,
-      badge: {
-        source: spec.fromAiProvider
-          ? `Referensi Pasar (${spec.fromAiProvider})`
-          : "Tabel Pasar Indikatif",
-        confidence: "rendah",
-        isExampleData: true,
-      },
+      )} / kg (Data contoh)`,
+      badge: supplierBadge,
     },
+    ...(spec.coFeed
+      ? [
+          {
+            supplierName: `Pemasok ${spec.coFeed.name}`,
+            material: spec.coFeed.name,
+            location: spec.primaryFeed.supplierLocation,
+            puritySpec: "Grade Industri Standar",
+            referencePriceText: `${shortFeedName(spec.coFeed.name)}: ± Rp ${spec.coFeed.priceRpPerKg.toLocaleString(
+              "id-ID"
+            )} / kg (Data contoh)`,
+            badge: supplierBadge,
+          },
+        ]
+      : []),
   ];
 
   return { spec, simulation, economics, suppliers };

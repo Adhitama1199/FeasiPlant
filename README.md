@@ -12,7 +12,7 @@ Browser akan otomatis terbuka ke `http://localhost:3000`.
 
 ---
 
-## 2. Cara Menaikkan ke Internet (100% Gratis / Rp 0)
+## 2. Cara Menaikkan ke Internet agar Bisa Diakses Juri (100% Gratis / Rp 0)
 Proyek ini dirancang sebagai satu kesatuan aplikasi **Next.js** sehingga bisa di-deploy gratis ke **Vercel** tanpa kartu kredit dan tanpa server tidur:
 
 1. Buat akun gratis di [GitHub](https://github.com) dan buat repository baru bernama `feasiplant`.

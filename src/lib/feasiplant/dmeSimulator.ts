@@ -1,4 +1,5 @@
 import { DME_RP_BASELINE } from "./caseLibrary";
+import { OPERATING_DAYS_PER_YEAR, OPERATING_HOURS_PER_YEAR } from "./constants";
 import { DmeSimulationResult, FeasiPlantInput, StreamSummary } from "./types";
 
 export function normalizeCapacityToTpa(
@@ -7,9 +8,9 @@ export function normalizeCapacityToTpa(
 ): number {
   const safeVal = Number.isFinite(value) && value > 0 ? value : 27000;
   if (unit === "ton/tahun") return safeVal;
-  if (unit === "ton/hari") return safeVal * DME_RP_BASELINE.operatingDaysPerYear;
-  // kg/jam -> ton/tahun over 7920 hours
-  return (safeVal * DME_RP_BASELINE.operatingHoursPerYear) / 1000;
+  if (unit === "ton/hari") return safeVal * OPERATING_DAYS_PER_YEAR;
+  // kg/jam -> ton/tahun memakai konstanta jam operasi tunggal (7.920 jam)
+  return (safeVal * OPERATING_HOURS_PER_YEAR) / 1000;
 }
 
 /**
@@ -283,12 +284,17 @@ export async function runDmeSimulation(
     footnote: enableRecycle
       ? `Air limbah (${wastewaterKgPerHr.toLocaleString("id-ID")} kg/jam, 98,24% H₂O) keluar dari bawah Kolom D-21; metanol tak bereaksi (${recycleKgPerHr.toLocaleString("id-ID")} kg/jam) didaur ulang.`
       : `Mode once-through aktif: daur ulang metanol dimatikan sehingga metanol sisa ikut keluar bersama aliran bawah.`,
+    templateLabel: "DME (RP)",
+    topologyLabel: "Topologi RP / DWSIM Terstruktur",
+    recycleFromLabel: "Dari Kolom D-21",
+    recycleToLabel: "Kembali ke Mixing Point (E-01)",
   };
 
   return {
     engineMode,
     capacityTpa: Number(capacityTpa.toFixed(0)),
-    operatingHoursPerYear: DME_RP_BASELINE.operatingHoursPerYear,
+    operatingHoursPerYear: OPERATING_HOURS_PER_YEAR,
+    batteryLimit: DME_RP_BASELINE.batteryLimit,
     reactorTempC,
     reactorPressureBar,
     enableRecycle,
@@ -321,7 +327,7 @@ export async function runDmeSimulation(
       source:
         engineMode === "dwsim_mcp_live"
           ? "DWSIM MCP Live (template DME)"
-          : "Solver Terkalibrasi DWSIM / RP DME 27.000 TPA",
+          : "Solver dikalibrasi ke RP DME 27.000 TPA & DWSIM",
       confidence: hasWarning ? "sedang" : "tinggi",
       isExampleData: false,
     },

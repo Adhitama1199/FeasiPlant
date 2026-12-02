@@ -5,12 +5,21 @@ interface BlockFlowDiagramProps {
   nodes: BfdNode[];
   edges: BfdEdge[];
   footnote: string;
+  /** Label template aktif (mis. "DME (RP)", "Amonia"). Tanpa label → teks netral. */
+  templateLabel?: string;
+  topologyLabel?: string;
+  recycleFromLabel?: string;
+  recycleToLabel?: string;
 }
 
 export function BlockFlowDiagram({
   nodes,
   edges,
   footnote,
+  templateLabel,
+  topologyLabel,
+  recycleFromLabel,
+  recycleToLabel,
 }: BlockFlowDiagramProps) {
   const recycleEdge = edges.find((e) => e.isRecycle);
 
@@ -18,10 +27,11 @@ export function BlockFlowDiagram({
     <div className="rounded-[14px] border border-[#dee1df] bg-white p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-[15px] font-bold text-[#1b1f1e]">
-          Block Flow Diagram (otomatis dari template proses DME)
+          Block Flow Diagram (otomatis dari template proses
+          {templateLabel ? ` ${templateLabel}` : ""})
         </h3>
         <span className="rounded-[6px] bg-[#e3f5ec] px-2.5 py-0.5 text-[11.5px] font-semibold text-[#1e7a57]">
-          Topologi RP / DWSIM Terstruktur
+          {topologyLabel ?? "Topologi template proses"}
         </span>
       </div>
 
@@ -69,12 +79,12 @@ export function BlockFlowDiagram({
         {recycleEdge && (
           <div className="mt-2.5 flex min-w-[780px] items-center justify-center">
             <div className="flex w-[64%] items-center justify-between rounded-b-[10px] border-x-2 border-b-2 border-dashed border-[#6acca4] px-4 py-1.5 text-[11.5px] text-[#1e7a57]">
-              <span className="font-semibold">↖ Kembali ke Mixing Point (E-01)</span>
+              <span className="font-semibold">↖ {recycleToLabel ?? "Kembali ke umpan"}</span>
               <span className="font-medium">
                 {recycleEdge.streamLabel}:{" "}
                 <strong>{recycleEdge.flowKgPerHr.toLocaleString("id-ID")} kg/jam</strong>
               </span>
-              <span className="font-semibold">Dari Kolom D-21 ↙</span>
+              <span className="font-semibold">{recycleFromLabel ?? "Dari unit pemisahan"} ↙</span>
             </div>
           </div>
         )}

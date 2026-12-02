@@ -20,7 +20,7 @@ export interface FeasiPlantInput {
 export interface SafetyCheckCard {
   id: "legalitas" | "bahaya" | "kimia";
   title: string;
-  statusLabel: "Lolos" | "Perlu dikelola" | "Ditolak";
+  statusLabel: "Lolos" | "Perlu dikelola" | "Ditolak" | "Bahaya tinggi";
   statusTone: "pass" | "warn" | "fail";
   summary: string;
   badge: SourcedBadge;
@@ -89,6 +89,11 @@ export interface LocationRecommendationResult {
     landEcosystem: number;
   };
   supplierReferenceName?: string;
+  /** Bahan baku utama yang menjadi acuan jarak (mis. "metanol", "H₂"). */
+  supplierMaterial?: string;
+  /** false jika template belum punya data pemasok → skor lokasi tidak dihitung. */
+  scored?: boolean;
+  notScoredReason?: string;
   candidates: LocationCandidate[];
   badge: SourcedBadge;
 }
@@ -178,7 +183,16 @@ export interface DmeSimulationResult {
     nodes: BfdNode[];
     edges: BfdEdge[];
     footnote: string;
+    /** Nama template untuk judul BFD, mis. "DME (RP)" atau "Amonia (NH₃)". */
+    templateLabel?: string;
+    topologyLabel?: string;
+    recycleFromLabel?: string;
+    recycleToLabel?: string;
   };
+  /** Batas lingkup (battery limit) perhitungan template. */
+  batteryLimit?: string;
+  /** Fenomena yang belum dimodelkan, spesifik per template. */
+  modelGapNote?: string;
   badge: SourcedBadge;
 }
 
@@ -190,6 +204,12 @@ export interface SensitivityScenario {
   roiPct: number;
   irrPct: number;
   viable: boolean;
+  /** Skenario dasar (harga dasar)? */
+  isBase?: boolean;
+  /** Laba bersih negatif (rugi) pada skenario ini. */
+  isLoss?: boolean;
+  /** Frasa risiko, mis. "harga DME turun 20%". */
+  riskPhrase?: string;
 }
 
 export interface EconomicsResult {
@@ -210,9 +230,30 @@ export interface EconomicsResult {
   roiRangePct: [number, number];
   irrRangePct: [number, number];
   bepPct: number;
+  /** false jika BEP tidak tercapai pada harga dasar (pendapatan ≤ biaya variabel + tetap). */
+  bepReached?: boolean;
   sensitivity: SensitivityScenario[];
   costIndexNote: string;
   badge: SourcedBadge;
+  /** Nilai pada harga dasar (skenario dasar tabel sensitivitas). */
+  baseIrrPct?: number;
+  baseRoiPct?: number;
+  /** Keterangan basis rentang payback/IRR/ROI di kartu utama. */
+  rangeBasisNote?: string;
+  /** Peringatan otomatis jika ada skenario sensitivitas yang rugi. */
+  priceRiskWarning?: string | null;
+  /** Asumsi jam operasi & volume jual (satu konstanta untuk semua perhitungan). */
+  operatingDaysPerYear?: number;
+  operatingHoursPerYear?: number;
+  annualSalesTonnes?: number;
+  productLabel?: string;
+  productPriceRpPerKg?: number;
+  productPriceBadge?: SourcedBadge;
+  /** Rincian harga bahan baku, mis. "H₂ Rp 28.000/kg · N₂ Rp 1.200/kg". */
+  feedPriceNote?: string;
+  feedPriceBadge?: SourcedBadge;
+  /** Batas lingkup (battery limit) yang dicakup TCI. */
+  batteryLimit?: string;
 }
 
 export interface AgentStepLog {

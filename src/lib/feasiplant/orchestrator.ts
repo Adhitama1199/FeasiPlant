@@ -2,7 +2,7 @@ import { generateAbiraConclusion } from "./abira";
 import { DME_CURATED_SUPPLIERS } from "./caseLibrary";
 import { normalizeCapacityToTpa, runDmeSimulation } from "./dmeSimulator";
 import { runClass5Economics } from "./economics";
-import { runGeneralProductSimulation } from "./generalSimulator";
+import { runGeneralProductSimulation, shortFeedName } from "./generalSimulator";
 import { searchScientificLiterature } from "./literature";
 import { scorePlantLocations } from "./locationScorer";
 import { runSafetyAndLegalScreener } from "./screener";
@@ -80,7 +80,12 @@ export async function runFeasiPlantPipeline(
       productName: safety.productNormalized,
     });
     const economics = runClass5Economics(simulation);
-    const locations = scorePlantLocations("bontang", true);
+    const locations = scorePlantLocations({
+      hubKey: "bontang",
+      supplierName: DME_CURATED_SUPPLIERS[0].supplierName,
+      material: "metanol",
+      isDmeRpCase: true,
+    });
 
     const agentLogs: AgentStepLog[] = [
       {
@@ -102,7 +107,7 @@ export async function runFeasiPlantPipeline(
         title:
           simulation.engineMode === "dwsim_mcp_live"
             ? "Simulasi DWSIM (Live)"
-            : "Simulasi proses terkalibrasi DWSIM",
+            : "Solver proses yang dikalibrasi terhadap pra-rancangan & DWSIM",
         subtitle: `Mengisi parameter template: ${simulation.massBalance.freshFeedKgPerHr.toLocaleString(
           "id-ID"
         )} kg/jam, ${simulation.reactorTempC} °C, ${simulation.reactorPressureBar} bar`,
@@ -131,9 +136,9 @@ export async function runFeasiPlantPipeline(
       {
         id: "location",
         title: "Lokasi",
-        subtitle: "Skor kawasan industri dengan bobot terbuka",
+        subtitle: "Skor kawasan industri dengan bobot terbuka (jarak ke pemasok metanol)",
         status: "done",
-        logCommand: `location.score(top="${locations.candidates[0]?.name}")`,
+        logCommand: `location.score(supplier="metanol", top="${locations.candidates[0]?.name}")`,
       },
       {
         id: "report",
@@ -198,10 +203,18 @@ export async function runFeasiPlantPipeline(
 
   // Branch B: Tier 2 — General Multi-Product Stoichiometric-Thermodynamic + AI Explorer
   const general = await runGeneralProductSimulation(input);
+  // P6: jarak dihitung ke pemasok bahan baku utama template aktif; tanpa data pemasok → tidak diskor.
   const locations = scorePlantLocations(
-    general.spec.primaryFeed.supplierHubKey,
-    false
+    general.spec.hasSupplierData
+      ? {
+          hubKey: general.spec.primaryFeed.supplierHubKey,
+          supplierName: general.spec.primaryFeed.supplierName,
+          material: shortFeedName(general.spec.primaryFeed.name),
+          isDmeRpCase: false,
+        }
+      : null
   );
+  const locationScored = locations.scored !== false;
 
   const normalizedSafety = {
     ...safety,
@@ -255,9 +268,13 @@ export async function runFeasiPlantPipeline(
     {
       id: "location",
       title: "Lokasi",
-      subtitle: `Skor kawasan industri mengacu pasokan ${general.spec.primaryFeed.supplierLocation}`,
-      status: "done",
-      logCommand: `location.score(top="${locations.candidates[0]?.name}")`,
+      subtitle: locationScored
+        ? `Skor kawasan industri mengacu jarak ke pemasok ${locations.supplierMaterial ?? "bahan baku utama"} (${general.spec.primaryFeed.supplierLocation})`
+        : "Skor lokasi belum dihitung untuk produk ini (data pemasok template belum tersedia)",
+      status: locationScored ? "done" : "skipped",
+      logCommand: locationScored
+        ? `location.score(supplier="${locations.supplierMaterial}", top="${locations.candidates[0]?.name}")`
+        : "location.score() → SKIPPED (no supplier data)",
     },
     {
       id: "report",
