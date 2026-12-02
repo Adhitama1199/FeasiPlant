@@ -152,7 +152,7 @@ export default function HomePage() {
         )} TPA`;
 
   return (
-    <div className="min-h-screen bg-[#f3f4f2]">
+    <div className="flex min-h-screen flex-col bg-[#f3f4f2]">
       <Navbar
         contextLabel={contextLabel}
         historyCount={history.length}
@@ -160,7 +160,7 @@ export default function HomePage() {
         onResetNewProject={handleResetNewProject}
       />
 
-      <main className="no-print mx-auto max-w-[1280px] px-4 pb-14 pt-8 sm:px-10">
+      <main className="no-print mx-auto w-full max-w-[1280px] flex-1 px-4 pb-8 pt-8 sm:px-10">
         <div className="mb-7">
           <Stepper
             currentStep={currentStep}
@@ -243,6 +243,10 @@ export default function HomePage() {
           </div>
         )}
       </main>
+
+      <footer className="no-print mx-auto w-full max-w-[1280px] px-4 pb-5 pt-2 text-right text-[12.5px] font-medium text-[#5f6462] sm:px-10">
+        Designed by Sinnu Group (Tama)
+      </footer>
 
       {/* Dedicated print-only root so PDF output is pure TS datasheet */}
       {result && (

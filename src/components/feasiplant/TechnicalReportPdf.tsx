@@ -348,7 +348,9 @@ export function TechnicalReportPdf({ result }: TechnicalReportPdfProps) {
         <span>
           {result.projectId} · {result.epcReferral.disclosureText}
         </span>
-        <span>FeasiPlant Screening Report</span>
+        <span className="shrink-0 pl-3">
+          FeasiPlant Screening Report · Designed by Sinnu Group (Tama)
+        </span>
       </div>
     </div>
   );
