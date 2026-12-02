@@ -6,15 +6,38 @@ interface IndustrialEstateSeed {
   province: string;
   lat: number;
   lon: number;
-  portAccessScore: number; // 0-100
-  utilityReadinessScore: number; // 0-100
-  landEcosystemScore: number; // 0-100
+  portAccessScore: number;
+  utilityReadinessScore: number;
+  landEcosystemScore: number;
   highlights: string;
   isRpBasis?: boolean;
 }
 
-// PT Kaltim Methanol Industri (Bontang) coordinates from RP slide
-const SUPPLIER_KMI = { lat: 0.175, lon: 117.482 };
+const SUPPLIER_HUBS: Record<
+  "bontang" | "cilegon" | "gresik" | "batang",
+  { name: string; lat: number; lon: number }
+> = {
+  bontang: {
+    name: "PT Kaltim Methanol Industri / Klaster Gas Bontang",
+    lat: 0.175,
+    lon: 117.482,
+  },
+  cilegon: {
+    name: "Klaster Petrokimia Merak–Cilegon",
+    lat: -6.002,
+    lon: 105.998,
+  },
+  gresik: {
+    name: "Klaster Kimia & Pelabuhan Gresik / Surabaya",
+    lat: -7.115,
+    lon: 112.608,
+  },
+  batang: {
+    name: "Koridor Industri Jawa Tengah",
+    lat: -6.965,
+    lon: 109.903,
+  },
+};
 
 const INDUSTRIAL_ESTATES: IndustrialEstateSeed[] = [
   {
@@ -27,7 +50,7 @@ const INDUSTRIAL_ESTATES: IndustrialEstateSeed[] = [
     utilityReadinessScore: 92,
     landEcosystemScore: 88,
     highlights:
-      "Berdampingan langsung dengan PT Kaltim Methanol Industri (~0,8 km); utilitas air & kawasan petrokimia tersedia.",
+      "Dekat sumber gas alam, metanol (PT KMI), & amonia Kalimantan Timur; utilitas air dan pelabuhan khusus tersedia.",
     isRpBasis: true,
   },
   {
@@ -40,7 +63,7 @@ const INDUSTRIAL_ESTATES: IndustrialEstateSeed[] = [
     utilityReadinessScore: 90,
     landEcosystemScore: 85,
     highlights:
-      "Pelabuhan laut dalam terintegrasi & dekat pasar LPG/industri Jawa Timur; metanol perlu pasokan kapal tanker.",
+      "Pelabuhan laut dalam terintegrasi & dekat klaster kimia/oleokimia serta pasar Jawa Timur.",
   },
   {
     id: "kiec-cilegon",
@@ -52,7 +75,7 @@ const INDUSTRIAL_ESTATES: IndustrialEstateSeed[] = [
     utilityReadinessScore: 89,
     landEcosystemScore: 86,
     highlights:
-      "Klaster petrokimia utama Jawa Barat-Banten dekat pelabuhan Merak/Ciwandan dan pusat konsumsi LPG Jabodetabek.",
+      "Klaster petrokimia terbesar di Indonesia Barat dekat pelabuhan Ciwandan/Merak & pasar Jabodetabek.",
   },
   {
     id: "kit-batang",
@@ -64,7 +87,7 @@ const INDUSTRIAL_ESTATES: IndustrialEstateSeed[] = [
     utilityReadinessScore: 85,
     landEcosystemScore: 84,
     highlights:
-      "Kawasan strategis nasional dengan ketersediaan lahan luas & insentif investasi; perlu logistik metanol via pelabuhan.",
+      "Kawasan strategis nasional dengan ketersediaan lahan luas & insentif investasi manufaktur kimia.",
   },
 ];
 
@@ -82,7 +105,11 @@ function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): nu
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-export function scorePlantLocations(): LocationRecommendationResult {
+export function scorePlantLocations(
+  hubKey: "bontang" | "cilegon" | "gresik" | "batang" = "bontang",
+  isDmeRpCase = true
+): LocationRecommendationResult {
+  const hub = SUPPLIER_HUBS[hubKey] ?? SUPPLIER_HUBS.bontang;
   const weights = {
     feedstockProximity: 0.4,
     portAccess: 0.25,
@@ -90,56 +117,57 @@ export function scorePlantLocations(): LocationRecommendationResult {
     landEcosystem: 0.1,
   };
 
-  const candidates: LocationCandidate[] = INDUSTRIAL_ESTATES.map((estate): LocationCandidate => {
-    const distanceKm = haversineKm(
-      estate.lat,
-      estate.lon,
-      SUPPLIER_KMI.lat,
-      SUPPLIER_KMI.lon
-    );
-    // Score feedstock proximity: 100 at <5 km, decays smoothly with shipping distance
-    const feedstockScore = Math.max(
-      35,
-      Math.round(100 * Math.exp(-distanceKm / 1200))
-    );
+  const candidates: LocationCandidate[] = INDUSTRIAL_ESTATES.map(
+    (estate): LocationCandidate => {
+      const distanceKm = haversineKm(estate.lat, estate.lon, hub.lat, hub.lon);
+      const feedstockScore = Math.max(
+        35,
+        Math.round(100 * Math.exp(-distanceKm / 1200))
+      );
 
-    const weightedScore = Number(
-      (
-        feedstockScore * weights.feedstockProximity +
-        estate.portAccessScore * weights.portAccess +
-        estate.utilityReadinessScore * weights.utilityReadiness +
-        estate.landEcosystemScore * weights.landEcosystem
-      ).toFixed(1)
-    );
+      const weightedScore = Number(
+        (
+          feedstockScore * weights.feedstockProximity +
+          estate.portAccessScore * weights.portAccess +
+          estate.utilityReadinessScore * weights.utilityReadiness +
+          estate.landEcosystemScore * weights.landEcosystem
+        ).toFixed(1)
+      );
 
-    return {
-      id: estate.id,
-      name: estate.name,
-      province: estate.province,
-      lat: estate.lat,
-      lon: estate.lon,
-      distanceToSupplierKm: Number(distanceKm.toFixed(1)),
-      portAccessScore: estate.portAccessScore,
-      utilityReadinessScore: estate.utilityReadinessScore,
-      landEcosystemScore: estate.landEcosystemScore,
-      feedstockScore,
-      weightedScore,
-      highlights: estate.highlights,
-      badge: {
-        source: estate.isRpBasis
-          ? "Kurasi RP DME (Bontang) + Kemenperin"
-          : "Daftar KI Kemenperin (skor contoh)",
-        confidence: estate.isRpBasis ? "tinggi" : "sedang",
-        isExampleData: !estate.isRpBasis,
-      },
-    };
-  }).sort((a, b) => b.weightedScore - a.weightedScore);
+      const isVerifiedBasis = Boolean(isDmeRpCase && estate.isRpBasis);
+
+      return {
+        id: estate.id,
+        name: estate.name,
+        province: estate.province,
+        lat: estate.lat,
+        lon: estate.lon,
+        distanceToSupplierKm: Number(distanceKm.toFixed(1)),
+        portAccessScore: estate.portAccessScore,
+        utilityReadinessScore: estate.utilityReadinessScore,
+        landEcosystemScore: estate.landEcosystemScore,
+        feedstockScore,
+        weightedScore,
+        highlights: estate.highlights,
+        badge: {
+          source: isVerifiedBasis
+            ? "Kurasi RP DME (Bontang) + Kemenperin"
+            : "Daftar KI Kemenperin (skor contoh)",
+          confidence: isVerifiedBasis ? "tinggi" : "sedang",
+          isExampleData: !isVerifiedBasis,
+        },
+      };
+    }
+  ).sort((a, b) => b.weightedScore - a.weightedScore);
 
   return {
     weights,
+    supplierReferenceName: hub.name,
     candidates,
     badge: {
-      source: "Model Skoring Berbobot FeasiPlant (KIE Bontang = basis RP)",
+      source: isDmeRpCase
+        ? "Model Skoring Berbobot FeasiPlant (KIE Bontang = basis RP)"
+        : `Skoring Berbobot Kawasan Industri (acuan ${hub.name})`,
       confidence: "sedang",
       isExampleData: true,
     },

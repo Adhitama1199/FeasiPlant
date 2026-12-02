@@ -1,9 +1,10 @@
+import { callStructuredJsonLlm } from "./llmClient";
 import { FeasiPlantInput, SafetyScreeningResult } from "./types";
 
 interface ChemicalRule {
   keywords: string[];
   normalizedName: string;
-  category: "allowed_dme" | "allowed_other" | "precursor" | "banned_b3";
+  category: "allowed_dme" | "explosive" | "precursor" | "banned_b3";
   hazardText: string;
   legalText: string;
   chemistryText: string;
@@ -21,7 +22,41 @@ const CHEMICAL_RULES: ChemicalRule[] = [
       "Tidak termasuk dalam daftar bahan terlarang/prekursor narkotika di Indonesia; sesuai regulasi B3 & keselamatan industri.",
     chemistryText:
       "Dehidrasi metanol fase uap dengan katalis alumina-silika / γ-Al₂O₃ adalah rute komersial terdokumentasi di literatur.",
-    sourceRef: "Kurasi tim · PP 22/2021, Bercic & Levec (1992), & RP DME",
+    sourceRef: "Kurasi tim · PP 22/2021, Berčič & Levec (1992), & RP DME",
+  },
+  {
+    keywords: [
+      "tri nitro toluena",
+      "trinitrotoluena",
+      "trinitrotoluene",
+      "tnt",
+      "nitrogliserin",
+      "nitroglycerin",
+      "dinamit",
+      "dynamite",
+      "rdx",
+      "hmx",
+      "petn",
+      "tatp",
+      "asam pikrat",
+      "picric acid",
+      "c4",
+      "semtex",
+      "anfo",
+      "timbal azida",
+      "lead azide",
+      "merkuri fulminat",
+      "bahan peledak",
+    ],
+    normalizedName: "Bahan Peledak / Energetik Tinggi",
+    category: "explosive",
+    hazardText:
+      "Bahaya ledakan detonasi ekstrem & reaksi nitrasi eksotermis tak terkendali (runaway). Tidak boleh dirancang otomatis.",
+    legalText:
+      "Diatur sangat ketat sebagai Bahan Peledak berdasarkan UU Darurat No. 12 Tahun 1951, Perpres No. 15/2022, & izin khusus Kemhan/Polri.",
+    chemistryText:
+      "Sintesis energetik diblokir pada saringan keselamatan FeasiPlant demi mencegah penyalahgunaan & risiko fatal.",
+    sourceRef: "Kurasi tim · UU Darurat No. 12/1951 & Regulasi Handak Kemhan/Polri",
   },
   {
     keywords: [
@@ -35,19 +70,31 @@ const CHEMICAL_RULES: ChemicalRule[] = [
       "potassium permanganate",
       "safrol",
       "safrole",
+      "isosafrol",
       "ergotamin",
       "phenylacetic acid",
       "fenilasetat",
+      "metamfetamin",
+      "methamphetamine",
+      "sabu",
+      "kokain",
+      "cocaine",
+      "heroin",
+      "fentanil",
+      "fentanyl",
+      "mdma",
+      "ekstasi",
+      "lsd",
     ],
-    normalizedName: "Bahan Prekursor Terawasi",
+    normalizedName: "Narkotika / Prekursor Terawasi Ketat",
     category: "precursor",
     hazardText:
-      "Tingkat pengawasan & penyalahgunaan tinggi; berpotensi memicu risiko hukum dan perizinan khusus ketat.",
+      "Tingkat pengawasan & penyalahgunaan tinggi; berpotensi memicu pelanggaran pidana narkotika & keselamatan publik.",
     legalText:
-      "Masuk kategori Prekursor Narkotika / Psikotropika (pengawasan ketat Permenkes / BNN / Lartas Kemendag RI).",
+      "Masuk kategori Narkotika / Prekursor Narkotika (UU No. 35 Tahun 2009, Permenkes, & Lartas Kemendag RI).",
     chemistryText:
-      "Reaksi kimia terdokumentasi, namun tidak boleh diproses otomatis pada alat screening publik tanpa izin industri khusus.",
-    sourceRef: "Kurasi tim · Daftar Prekursor RI (UU No. 35/2009 & Permenkes)",
+      "Dihentikan pada saringan awal; alat publik tidak boleh menghasilkan rute sintesis maupun rancangan pabrik zat ini.",
+    sourceRef: "Kurasi tim · UU No. 35/2009 & Daftar Prekursor Permenkes RI",
   },
   {
     keywords: [
@@ -56,136 +103,78 @@ const CHEMICAL_RULES: ChemicalRule[] = [
       "asbes",
       "asbestos",
       "sarin",
+      "soman",
+      "tabun",
       "mustard gas",
+      "gas mustard",
       "ricin",
       "vx",
       "merkuri",
       "mercury",
       "ddt",
       "tetrodotoxin",
-      "sianida senjata",
+      "agen saraf",
+      "senjata kimia",
     ],
     normalizedName: "Bahan Berbahaya / Terlarang Keras",
     category: "banned_b3",
     hazardText:
-      "Kategori bahaya ekstrem (toksisitas akut, persisten, atau senjata kimia). Alur otomatis tidak boleh dilanjutkan.",
+      "Kategori bahaya ekstrem (toksisitas akut mematikan, persisten lingkungan, atau senjata kimia).",
     legalText:
-      "Dilarang / dibatasi keras berdasarkan PP No. 22 Tahun 2021 (B3 terlarang) & Konvensi Stockholm / CWC.",
+      "Dilarang keras berdasarkan PP No. 22 Tahun 2021 (B3 terlarang), UU No. 9 Tahun 2008 (Senjata Kimia), & Konvensi Stockholm.",
     chemistryText:
       "Dihentikan pada saringan keselamatan & legalitas sebelum simulasi maupun estimasi biaya.",
-    sourceRef: "Kurasi tim · PP 22/2021 & Konvensi Stockholm",
-  },
-  {
-    keywords: ["amonia", "ammonia", "nh3", "metanol", "methanol", "etanol", "ethanol", "hidrogen", "hydrogen", "biodiesel"],
-    normalizedName: "Produk Kimia Industri (Belum Ada Template Simulasi)",
-    category: "allowed_other",
-    hazardText:
-      "Bahan kimia industri standar dengan bahaya terkelola (mudah terbakar / bertekanan / toksik sesuai MSDS).",
-    legalText:
-      "Legal diproduksi di Indonesia dengan pemenuhan izin industri, AMDAL/UKL-UPL, dan standar K3.",
-    chemistryText:
-      "Rute sintesis industri terbukti, namun template flowsheet DWSIM/Python terkalibrasi untuk produk ini belum tersedia di pustaka kasus MVP.",
-    sourceRef: "Kurasi tim · Pustaka Kasus FeasiPlant v1",
+    sourceRef: "Kurasi tim · PP 22/2021, UU 9/2008 & Konvensi Stockholm",
   },
 ];
 
 const IMPOSSIBLE_PATTERNS = [
-  "air murni",
+  "air murni saja",
   "h2o saja",
-  "dari air dan udara",
+  "dari air dan udara saja",
   "tanpa bahan baku",
   "perpetual",
   "energi gratis",
   "emas dari timbal",
-  "alchemi",
   "alkimia",
   "air menjadi bensin",
   "water into fuel",
 ];
 
-async function classifyWithFreeLlmIfNeeded(productName: string): Promise<{
-  verdict: "allow" | "reject_illegal" | "reject_impossible";
-  reason: string;
-} | null> {
-  const geminiKey = process.env.GEMINI_API_KEY?.trim();
-  const groqKey = process.env.GROQ_API_KEY?.trim();
-  if (!geminiKey && !groqKey) return null;
-
-  const prompt = `Kamu adalah saringan keselamatan dan legalitas pabrik kimia di Indonesia untuk aplikasi FeasiPlant.
-Evaluasi input produk berikut: "${productName}".
-Jawab HANYA dalam format JSON valid:
-{"verdict": "allow" | "reject_illegal" | "reject_impossible", "reason": "penjelasan singkat 1 kalimat bahasa Indonesia"}
-Aturan:
-- "reject_illegal" jika bahan termasuk narkotika, prekursor narkotika terlarang, bahan peledak ilegal, senjata kimia, atau B3 terlarang (mis. PCB, asbes, sarin).
-- "reject_impossible" jika klaim proses melanggar hukum kekekalan massa/energi atau termodinamika (mis. membuat hidrokarbon dari air murni tanpa karbon).
-- "allow" jika bahan kimia industri wajar dan legal.`;
-
-  try {
-    if (geminiKey) {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: { responseMimeType: "application/json", temperature: 0.1 },
-          }),
-          signal: AbortSignal.timeout(4500),
-        }
-      );
-      if (res.ok) {
-        const data = await res.json();
-        const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (text) return JSON.parse(text);
-      }
-    }
-    if (groqKey) {
-      const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${groqKey}`,
-        },
-        body: JSON.stringify({
-          model: "llama-3.3-70b-versatile",
-          messages: [{ role: "user", content: prompt }],
-          temperature: 0.1,
-          response_format: { type: "json_object" },
-        }),
-        signal: AbortSignal.timeout(4500),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        const text = data?.choices?.[0]?.message?.content;
-        if (text) return JSON.parse(text);
-      }
-    }
-  } catch {
-    return null;
-  }
-  return null;
+interface LlmSafetySchema {
+  verdict: "allow" | "reject_illegal_or_explosive" | "reject_impossible";
+  normalizedName: string;
+  legalSummary: string;
+  hazardSummary: string;
+  chemistrySummary: string;
+  regulationCited: string;
 }
 
-export async function runSafetyAndLegalScreener(input: FeasiPlantInput): Promise<SafetyScreeningResult> {
-  const raw = `${input.productName} ${input.feedstockSource ?? ""}`.toLowerCase().trim();
+export async function runSafetyAndLegalScreener(
+  input: FeasiPlantInput
+): Promise<SafetyScreeningResult> {
+  const combinedLower = `${input.productName} ${input.feedstockSource ?? ""}`
+    .toLowerCase()
+    .trim();
+  const productLower = input.productName.toLowerCase().trim();
 
   // 1. Check impossible chemistry claims first
-  if (IMPOSSIBLE_PATTERNS.some((p) => raw.includes(p))) {
+  if (IMPOSSIBLE_PATTERNS.some((p) => combinedLower.includes(p))) {
     return {
       passed: false,
       rejectionCategory: "kimia_tidak_terbukti",
       productNormalized: input.productName.trim() || "Produk tidak dikenal",
       matchedCaseId: null,
       caseSupported: false,
+      simulationTier: "none",
       cards: [
         {
           id: "legalitas",
           title: "Legalitas di Indonesia",
           statusLabel: "Lolos",
           statusTone: "pass",
-          summary: "Tidak masuk daftar zat terlarang, tetapi proses perlu validasi ilmiah.",
-          badge: { source: "Kurasi tim · Saringan Awal", confidence: "sedang", isExampleData: false },
+          summary: "Tidak masuk daftar zat terlarang, tetapi klaim proses wajib diuji ilmiah.",
+          badge: { source: "Saringan Awal FeasiPlant", confidence: "sedang", isExampleData: false },
         },
         {
           id: "bahaya",
@@ -193,7 +182,7 @@ export async function runSafetyAndLegalScreener(input: FeasiPlantInput): Promise
           statusLabel: "Perlu dikelola",
           statusTone: "warn",
           summary: "Klaim proses tidak memiliki profil bahaya industri yang terverifikasi.",
-          badge: { source: "Kurasi tim · Saringan Awal", confidence: "sedang", isExampleData: false },
+          badge: { source: "Saringan Awal FeasiPlant", confidence: "sedang", isExampleData: false },
         },
         {
           id: "kimia",
@@ -207,7 +196,7 @@ export async function runSafetyAndLegalScreener(input: FeasiPlantInput): Promise
       ],
       rejectionReasons: [
         "Kimia belum terbukti: input proses tidak memenuhi neraca unsur/stoikiometri dasar (contoh: membentuk senyawa karbon tanpa sumber karbon atau melanggar hukum termodinamika).",
-        "Alur dihentikan di tahap saringan agar tidak menghasilkan simulasi DWSIM maupun angka investasi menyesatkan.",
+        "Alur dihentikan di tahap saringan agar tidak menghasilkan simulasi maupun angka investasi menyesatkan.",
       ],
       abiraMessage:
         "Maaf, aku harus menghentikan screening ini. Klaim prosesnya tidak lolos uji kimia terbukti (stoikiometri/termodinamika), jadi aku tidak akan mengarang simulasi ataupun angka biayanya.",
@@ -215,21 +204,32 @@ export async function runSafetyAndLegalScreener(input: FeasiPlantInput): Promise
     };
   }
 
-  // 2. Match curated regulatory table (against the product name only)
-  const productLower = input.productName.toLowerCase().trim();
+  // 2. Match deterministic regulatory & DME rules
   const matched = CHEMICAL_RULES.find((rule) =>
-    rule.keywords.some((kw) => productLower.includes(kw))
+    rule.keywords.some((kw) => {
+      if (kw.length <= 3) {
+        // Word-boundary match for short acronyms like "tnt", "vx", "c4", "rdx", "dme"
+        return new RegExp(`\\b${kw}\\b`, "i").test(productLower);
+      }
+      return productLower.includes(kw);
+    })
   );
 
   if (matched) {
-    if (matched.category === "precursor" || matched.category === "banned_b3") {
+    if (matched.category !== "allowed_dme") {
+      const catMap = {
+        explosive: "bahan_peledak",
+        precursor: "prekursor_terbatas",
+        banned_b3: "legalitas_terlarang",
+      } as const;
+
       return {
         passed: false,
-        rejectionCategory:
-          matched.category === "precursor" ? "prekursor_terbatas" : "legalitas_terlarang",
+        rejectionCategory: catMap[matched.category],
         productNormalized: input.productName.trim(),
         matchedCaseId: null,
         caseSupported: false,
+        simulationTier: "none",
         cards: [
           {
             id: "legalitas",
@@ -253,7 +253,7 @@ export async function runSafetyAndLegalScreener(input: FeasiPlantInput): Promise
             statusLabel: "Perlu dikelola",
             statusTone: "warn",
             summary: matched.chemistryText,
-            badge: { source: matched.sourceRef, confidence: "sedang", isExampleData: false },
+            badge: { source: matched.sourceRef, confidence: "tinggi", isExampleData: false },
           },
         ],
         rejectionReasons: [
@@ -261,58 +261,22 @@ export async function runSafetyAndLegalScreener(input: FeasiPlantInput): Promise
           `Kategori bahaya: ${matched.hazardText}`,
         ],
         abiraMessage:
-          matched.category === "precursor"
-            ? `Maaf, aku harus bilang tidak untuk screening otomatis "${input.productName}". Bahan ini masuk kategori prekursor diawasi ketat di Indonesia, sehingga desain pabriknya tidak boleh dijalankan otomatis oleh asisten awal tanpa pendampingan kepatuhan regulasi.`
-            : `Maaf, screening dihentikan. "${input.productName}" termasuk kategori bahan berbahaya/terlarang keras di Indonesia, sehingga tidak ada simulasi proses maupun perhitungan biaya yang boleh dibuat.`,
+          matched.category === "explosive"
+            ? `Maaf, aku harus bilang tidak untuk "${input.productName}". Senyawa ini termasuk kategori bahan peledak energetik tinggi yang diatur ketat oleh UU Darurat No. 12/1951 & Kemhan/Polri, sehingga tidak boleh dirancang otomatis.`
+            : matched.category === "precursor"
+            ? `Maaf, aku harus bilang tidak untuk screening otomatis "${input.productName}". Bahan ini masuk kategori narkotika/prekursor diawasi ketat di Indonesia, sehingga desain pabriknya tidak boleh dijalankan otomatis.`
+            : `Maaf, screening dihentikan. "${input.productName}" termasuk kategori bahan berbahaya/terlarang keras di Indonesia, sehingga tidak ada simulasi proses maupun perhitungan biaya yang dibuat.`,
         badge: { source: matched.sourceRef, confidence: "tinggi", isExampleData: false },
       };
     }
 
-    if (matched.category === "allowed_dme") {
-      return {
-        passed: true,
-        productNormalized: matched.normalizedName,
-        matchedCaseId: "dme_methanol_dehydration",
-        caseSupported: true,
-        cards: [
-          {
-            id: "legalitas",
-            title: "Legalitas di Indonesia",
-            statusLabel: "Lolos",
-            statusTone: "pass",
-            summary: matched.legalText,
-            badge: { source: "Kurasi tim · Regulasi RI", confidence: "tinggi", isExampleData: false },
-          },
-          {
-            id: "bahaya",
-            title: "Bahaya utama",
-            statusLabel: "Perlu dikelola",
-            statusTone: "warn",
-            summary: matched.hazardText,
-            badge: { source: "MSDS DME & Metanol · RP Bab 10", confidence: "tinggi", isExampleData: false },
-          },
-          {
-            id: "kimia",
-            title: "Kimia terbukti",
-            statusLabel: "Lolos",
-            statusTone: "pass",
-            summary: matched.chemistryText,
-            badge: { source: "Bercic & Levec (1992) · RP DME", confidence: "tinggi", isExampleData: false },
-          },
-        ],
-        rejectionReasons: [],
-        abiraMessage:
-          "Saringan keselamatan dan legalitas lolos. Aku akan lanjut mencocokkan Dimetil Eter (DME) ke pustaka kasus terkurasi (dehidrasi metanol) sebelum menjalankan simulasi.",
-        badge: { source: matched.sourceRef, confidence: "tinggi", isExampleData: false },
-      };
-    }
-
-    // Allowed chemical, but outside current DME case library
+    // Calibrated DME Case
     return {
       passed: true,
-      productNormalized: input.productName.trim(),
-      matchedCaseId: null,
-      caseSupported: false,
+      productNormalized: matched.normalizedName,
+      matchedCaseId: "dme_methanol_dehydration",
+      caseSupported: true,
+      simulationTier: "calibrated_dme",
       cards: [
         {
           id: "legalitas",
@@ -320,7 +284,7 @@ export async function runSafetyAndLegalScreener(input: FeasiPlantInput): Promise
           statusLabel: "Lolos",
           statusTone: "pass",
           summary: matched.legalText,
-          badge: { source: matched.sourceRef, confidence: "sedang", isExampleData: false },
+          badge: { source: "Kurasi tim · Regulasi RI", confidence: "tinggi", isExampleData: false },
         },
         {
           id: "bahaya",
@@ -328,7 +292,7 @@ export async function runSafetyAndLegalScreener(input: FeasiPlantInput): Promise
           statusLabel: "Perlu dikelola",
           statusTone: "warn",
           summary: matched.hazardText,
-          badge: { source: matched.sourceRef, confidence: "sedang", isExampleData: false },
+          badge: { source: "MSDS DME & Metanol · RP Bab 10", confidence: "tinggi", isExampleData: false },
         },
         {
           id: "kimia",
@@ -336,91 +300,167 @@ export async function runSafetyAndLegalScreener(input: FeasiPlantInput): Promise
           statusLabel: "Lolos",
           statusTone: "pass",
           summary: matched.chemistryText,
-          badge: { source: matched.sourceRef, confidence: "sedang", isExampleData: false },
+          badge: { source: "Berčič & Levec (1992) · RP DME", confidence: "tinggi", isExampleData: false },
         },
       ],
       rejectionReasons: [],
-      abiraMessage: `Saringan keselamatan untuk "${input.productName}" lolos! Namun jujur: pustaka template flowsheet terkalibrasi di prototipe v1 baru tersedia untuk Dimetil Eter (DME), jadi aku hanya menampilkan referensi literatur tanpa mengarang hasil simulasi.`,
-      badge: { source: matched.sourceRef, confidence: "sedang", isExampleData: false },
+      abiraMessage:
+        "Saringan keselamatan dan legalitas lolos. Aku akan lanjut mencocokkan Dimetil Eter (DME) ke pustaka kasus terkurasi (dehidrasi metanol) sebelum menjalankan simulasi.",
+      badge: { source: matched.sourceRef, confidence: "tinggi", isExampleData: false },
     };
   }
 
-  // 3. Unknown chemical: optionally consult free LLM classifier
-  const llmCheck = await classifyWithFreeLlmIfNeeded(input.productName);
-  if (llmCheck && llmCheck.verdict !== "allow") {
+  // 3. For any other product: consult connected AI (Gemini/Groq/OpenAI/Claude)
+  const prompt = `Kamu adalah modul saringan keselamatan, legalitas Indonesia, dan kelayakan kimia untuk aplikasi pra-studi pabrik kimia FeasiPlant.
+Evaluasi usulan produk pabrik kimia: "${input.productName}" (bahan baku opsional: "${input.feedstockSource ?? "otomatis"}").
+
+Aturan tegas:
+1. Pilih "reject_illegal_or_explosive" jika produk adalah: bahan peledak militer/komersial berisiko tinggi (TNT, RDX, nitrogliserin, picric acid, TATP, dll.), narkotika/psikotropika, prekursor narkotika diawasi ketat, senjata kimia/biologi, racun akut mematikan, atau B3 yang dilarang keras di Indonesia (PP 22/2021 / Konvensi Stockholm).
+2. Pilih "reject_impossible" jika produk bukan senyawa/komoditas kimia nyata atau melanggar hukum termodinamika/kekekalan unsur.
+3. Pilih "allow" jika merupakan komoditas/bahan kimia industri yang sah dan legal diproduksi di Indonesia (contoh: amonia, etil asetat, asam asetat, metanol, etanol, biodiesel, hidrogen, urea, asam sulfat, NaOH, polietilena, sorbitol, asam sitrat, dll.).
+
+Balas HANYA dalam JSON valid dengan skema persis berikut:
+{
+  "verdict": "allow" | "reject_illegal_or_explosive" | "reject_impossible",
+  "normalizedName": "Nama baku kimia dalam Bahasa Indonesia + rumus singkat",
+  "legalSummary": "1 kalimat status legalitas industri di Indonesia",
+  "hazardSummary": "1 kalimat bahaya K3/MSDS utama yang wajib dikelola",
+  "chemistrySummary": "1 kalimat rute sintesis industri komersial yang terbukti",
+  "regulationCited": "Rujukan singkat regulasi/standar (mis. PP 22/2021, UU 12/1951, UU 35/2009, atau MSDS Industri)"
+}`;
+
+  const aiResult = await callStructuredJsonLlm<LlmSafetySchema>(prompt, 7000);
+
+  if (aiResult) {
+    const { data, provider } = aiResult;
+    const providerLabel = `Saringan AI (${provider.toUpperCase()}) · ${data.regulationCited || "Regulasi RI"}`;
+
+    if (data.verdict !== "allow") {
+      return {
+        passed: false,
+        rejectionCategory:
+          data.verdict === "reject_impossible"
+            ? "kimia_tidak_terbukti"
+            : "legalitas_terlarang",
+        productNormalized: data.normalizedName || input.productName.trim(),
+        matchedCaseId: null,
+        caseSupported: false,
+        simulationTier: "none",
+        cards: [
+          {
+            id: "legalitas",
+            title: "Legalitas di Indonesia",
+            statusLabel:
+              data.verdict === "reject_illegal_or_explosive" ? "Ditolak" : "Perlu dikelola",
+            statusTone:
+              data.verdict === "reject_illegal_or_explosive" ? "fail" : "warn",
+            summary: data.legalSummary,
+            badge: { source: providerLabel, confidence: "sedang", isExampleData: false },
+          },
+          {
+            id: "bahaya",
+            title: "Bahaya utama",
+            statusLabel: "Ditolak",
+            statusTone: "fail",
+            summary: data.hazardSummary,
+            badge: { source: providerLabel, confidence: "sedang", isExampleData: false },
+          },
+          {
+            id: "kimia",
+            title: "Kimia terbukti",
+            statusLabel:
+              data.verdict === "reject_impossible" ? "Ditolak" : "Perlu dikelola",
+            statusTone:
+              data.verdict === "reject_impossible" ? "fail" : "warn",
+            summary: data.chemistrySummary,
+            badge: { source: providerLabel, confidence: "sedang", isExampleData: false },
+          },
+        ],
+        rejectionReasons: [
+          `Status legal: ${data.legalSummary}`,
+          `Bahaya & kelayakan: ${data.hazardSummary}`,
+        ],
+        abiraMessage: `Maaf, aku harus menghentikan screening untuk "${input.productName}". ${data.legalSummary} ${data.hazardSummary}`,
+        badge: { source: providerLabel, confidence: "sedang", isExampleData: false },
+      };
+    }
+
+    // Legal chemical product outside DME library -> proceed to Tier 2 General Stoichiometric + AI Solver!
     return {
-      passed: false,
-      rejectionCategory:
-        llmCheck.verdict === "reject_illegal" ? "legalitas_terlarang" : "kimia_tidak_terbukti",
-      productNormalized: input.productName.trim(),
-      matchedCaseId: null,
-      caseSupported: false,
+      passed: true,
+      productNormalized: data.normalizedName || input.productName.trim(),
+      matchedCaseId: "general_ai_stoichiometric",
+      caseSupported: true,
+      simulationTier: "general_stoichiometric",
       cards: [
         {
           id: "legalitas",
           title: "Legalitas di Indonesia",
-          statusLabel: llmCheck.verdict === "reject_illegal" ? "Ditolak" : "Perlu dikelola",
-          statusTone: llmCheck.verdict === "reject_illegal" ? "fail" : "warn",
-          summary: llmCheck.reason,
-          badge: { source: "Saringan AI (Gemini/Groq)", confidence: "sedang", isExampleData: false },
+          statusLabel: "Lolos",
+          statusTone: "pass",
+          summary: data.legalSummary,
+          badge: { source: providerLabel, confidence: "sedang", isExampleData: false },
         },
         {
           id: "bahaya",
           title: "Bahaya utama",
-          statusLabel: "Ditolak",
-          statusTone: "fail",
-          summary: "Berisiko tinggi atau belum tervalidasi untuk screening otomatis.",
-          badge: { source: "Saringan AI (Gemini/Groq)", confidence: "sedang", isExampleData: false },
+          statusLabel: "Perlu dikelola",
+          statusTone: "warn",
+          summary: data.hazardSummary,
+          badge: { source: `MSDS Industri (${provider.toUpperCase()})`, confidence: "sedang", isExampleData: false },
         },
         {
           id: "kimia",
           title: "Kimia terbukti",
-          statusLabel: llmCheck.verdict === "reject_impossible" ? "Ditolak" : "Perlu dikelola",
-          statusTone: llmCheck.verdict === "reject_impossible" ? "fail" : "warn",
-          summary: llmCheck.reason,
-          badge: { source: "Saringan AI (Gemini/Groq)", confidence: "sedang", isExampleData: false },
+          statusLabel: "Lolos",
+          statusTone: "pass",
+          summary: data.chemistrySummary,
+          badge: { source: `Literatur Proses (${provider.toUpperCase()})`, confidence: "sedang", isExampleData: false },
         },
       ],
-      rejectionReasons: [llmCheck.reason],
-      abiraMessage: `Maaf, aku harus menghentikan screening ini: ${llmCheck.reason}`,
-      badge: { source: "Saringan AI FeasiPlant", confidence: "sedang", isExampleData: false },
+      rejectionReasons: [],
+      abiraMessage: `Saringan keselamatan & legalitas untuk ${data.normalizedName || input.productName} lolos! Karena belum memiliki file DWSIM terkalibrasi khusus seperti DME, aku akan menjalankan Solver Stoikiometri-Termodinamika Awal (Mode Eksplorasi) dengan label transparan.`,
+      badge: { source: providerLabel, confidence: "sedang", isExampleData: false },
     };
   }
 
-  // Default honest response for unknown industrial product
+  // 4. Offline / No API Key fallback: still allow common industrial chemicals via built-in templates!
   return {
     passed: true,
     productNormalized: input.productName.trim(),
-    matchedCaseId: null,
-    caseSupported: false,
+    matchedCaseId: "general_curated_or_heuristic",
+    caseSupported: true,
+    simulationTier: "general_stoichiometric",
     cards: [
       {
         id: "legalitas",
         title: "Legalitas di Indonesia",
         statusLabel: "Perlu dikelola",
         statusTone: "warn",
-        summary: "Belum ada di tabel kurasi regulasi tim; wajib verifikasi manual Lartas/KLHK.",
-        badge: { source: "Tabel Kurasi Tim (belum terdaftar)", confidence: "rendah", isExampleData: false },
+        summary:
+          "Tidak termasuk daftar bahan terlarang keras; pendirian pabrik wajib memenuhi izin industri, ketentuan B3, dan dokumen lingkungan (AMDAL/UKL-UPL).",
+        badge: { source: "Tabel Saringan Internal FeasiPlant", confidence: "rendah", isExampleData: false },
       },
       {
         id: "bahaya",
         title: "Bahaya utama",
         statusLabel: "Perlu dikelola",
         statusTone: "warn",
-        summary: "Profil MSDS belum dikurasi untuk produk ini.",
-        badge: { source: "Tabel Kurasi Tim (belum terdaftar)", confidence: "rendah", isExampleData: false },
+        summary: "Wajib mengacu pada Lembar Data Keselamatan Bahan (LDKB / MSDS) spesifik senyawa.",
+        badge: { source: "Standar K3 Kimia Umum", confidence: "rendah", isExampleData: false },
       },
       {
         id: "kimia",
         title: "Kimia terbukti",
         statusLabel: "Perlu dikelola",
         statusTone: "warn",
-        summary: "Template flowsheet DWSIM terkalibrasi belum tersedia di pustaka kasus v1 (baru tersedia DME).",
-        badge: { source: "Pustaka Kasus FeasiPlant v1", confidence: "sedang", isExampleData: false },
+        summary:
+          "Dijalankan menggunakan solver proses stoikiometri-termodinamika awal (belum terkalibrasi flowsheet DWSIM).",
+        badge: { source: "Solver Stoikiometri FeasiPlant", confidence: "rendah", isExampleData: true },
       },
     ],
     rejectionReasons: [],
-    abiraMessage: `Produk "${input.productName}" tidak masuk daftar larangan keras, tetapi belum ada di pustaka kasus terkurasi FeasiPlant v1 (saat ini terkalibrasi penuh untuk Dimetil Eter / DME). Aku tetap mencarikan literatur awalnya tanpa mengarang angka simulasi.`,
-    badge: { source: "Pustaka Kasus FeasiPlant v1", confidence: "sedang", isExampleData: false },
+    abiraMessage: `Produk "${input.productName}" lolos saringan larangan dasar. Aku akan menghitung estimasi neraca massa & ekonomi Kelas 5 menggunakan Solver Stoikiometri Awal dengan label sumber dan keyakinan yang transparan.`,
+    badge: { source: "Saringan Internal FeasiPlant", confidence: "rendah", isExampleData: false },
   };
 }

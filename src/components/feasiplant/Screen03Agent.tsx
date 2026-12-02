@@ -155,7 +155,8 @@ export function Screen03Agent({ result, onNext, onBack }: Screen03AgentProps) {
                   <p className="font-semibold text-[#1b1f1e]">{paper.title}</p>
                   <p className="mt-0.5 text-[#5f6462]">
                     {paper.authors.join(", ")} ({paper.year ?? "n.d."}) ·{" "}
-                    {paper.fromLiveApi ? "Semantic Scholar Live" : "Kurasi Tim"}
+                    {paper.apiSource ??
+                      (paper.fromLiveApi ? "Semantic Scholar Live" : "Kurasi Tim")}
                   </p>
                 </li>
               ))}

@@ -20,12 +20,12 @@ export function TechnicalReportPdf({ result }: TechnicalReportPdfProps) {
   });
 
   return (
-    <div className="mx-auto max-w-[900px] bg-white text-[#1b1f1e] text-[11.5px] leading-[1.45]">
+    <div className="mx-auto min-w-[680px] max-w-[900px] bg-white text-[11.5px] leading-[1.45] text-[#1b1f1e] print:min-w-0">
       {/* Industrial TS Document Header Grid */}
       <table className="w-full border-collapse border border-[#1b1f1e]">
         <tbody>
           <tr>
-            <td rowSpan={2} className="w-[170px] border border-[#1b1f1e] p-3 align-middle">
+            <td rowSpan={2} className="w-[190px] border border-[#1b1f1e] p-3 align-middle">
               <div className="flex items-center gap-2">
                 <FeasiPlantLogo className="h-7 w-7" />
                 <div>

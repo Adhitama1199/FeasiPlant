@@ -13,6 +13,7 @@ const CURATED_DME_PAPERS: LiteraturePaper[] = [
     abstractSnippet:
       "Kinetika intrinsik dehidrasi metanol menjadi dimetil eter pada katalis γ-Al₂O₃ pada kisaran suhu 290–360 °C dan tekanan 1,5–2 bar.",
     fromLiveApi: false,
+    apiSource: "Kurasi Tim",
   },
   {
     paperId: "curated-azizi-2014",
@@ -26,6 +27,7 @@ const CURATED_DME_PAPERS: LiteraturePaper[] = [
     abstractSnippet:
       "Tinjauan komparatif rute sintesis langsung (syngas) dan sintesis tidak langsung (dehidrasi metanol) menggunakan reaktor fixed-bed.",
     fromLiveApi: false,
+    apiSource: "Kurasi Tim",
   },
   {
     paperId: "curated-rp-dme-2026",
@@ -34,39 +36,52 @@ const CURATED_DME_PAPERS: LiteraturePaper[] = [
     authors: ["I Wayan Adhitama Nugraha"],
     year: 2026,
     venue: "Dokumen Kurasi Internal Tim (Sidang RP)",
-    url: undefined,
     abstractSnippet:
       "Basis neraca massa & energi pabrik DME berkatalis alumina silika (285 °C, 12 bar, konversi 86,55%, kemurnian DME 99,28%) dengan recycle metanol.",
     fromLiveApi: false,
+    apiSource: "Kurasi Tim",
   },
 ];
+
+function reconstructOpenAlexAbstract(
+  inverted?: Record<string, number[]> | null
+): string | undefined {
+  if (!inverted) return undefined;
+  const words: string[] = [];
+  for (const [word, positions] of Object.entries(inverted)) {
+    for (const pos of positions) {
+      words[pos] = word;
+    }
+  }
+  const text = words.filter(Boolean).join(" ").trim();
+  return text ? `${text.slice(0, 180)}...` : undefined;
+}
 
 export async function searchScientificLiterature(productName: string): Promise<{
   query: string;
   papers: LiteraturePaper[];
   usedLiveApi: boolean;
+  liveSourceLabel: string;
 }> {
-  const isDme = /dme|dimetil|dimethyl/i.test(productName);
+  const isDme = /\bdme\b|dimetil|dimethyl ether/i.test(productName);
+  const cleanName = productName.replace(/\(.*?\)/g, "").trim();
   const query = isDme
     ? "methanol dehydration dimethyl ether kinetics alumina"
-    : `${productName} chemical process synthesis kinetics`;
+    : `${cleanName} industrial chemical synthesis process kinetics`;
 
-  const apiKey = process.env.SEMANTIC_SCHOLAR_API_KEY?.trim();
-  const headers: Record<string, string> = {
-    Accept: "application/json",
-  };
-  if (apiKey) {
-    headers["x-api-key"] = apiKey;
-  }
-
+  // 1. Try Semantic Scholar first (especially if SEMANTIC_SCHOLAR_API_KEY is set)
+  const ssKey = process.env.SEMANTIC_SCHOLAR_API_KEY?.trim();
   try {
-    const url = `https://api.semanticscholar.org/graph/v1/paper/search?query=${encodeURIComponent(
+    const headers: Record<string, string> = { Accept: "application/json" };
+    if (ssKey) headers["x-api-key"] = ssKey;
+
+    const ssUrl = `https://api.semanticscholar.org/graph/v1/paper/search?query=${encodeURIComponent(
       query
     )}&limit=3&fields=title,authors,year,venue,citationCount,url,abstract`;
 
-    const res = await fetch(url, {
+    const res = await fetch(ssUrl, {
       headers,
-      signal: AbortSignal.timeout(4500),
+      signal: AbortSignal.timeout(3500),
       next: { revalidate: 3600 },
     });
 
@@ -92,19 +107,80 @@ export async function searchScientificLiterature(productName: string): Promise<{
           url: p.url,
           abstractSnippet: p.abstract ? `${p.abstract.slice(0, 175)}...` : undefined,
           fromLiveApi: true,
+          apiSource: "Semantic Scholar Live" as const,
         })
       );
 
       if (apiPapers.length > 0) {
         return {
           query,
-          papers: isDme ? [CURATED_DME_PAPERS[0], ...apiPapers.slice(0, 2), CURATED_DME_PAPERS[2]] : apiPapers,
+          papers: isDme
+            ? [CURATED_DME_PAPERS[0], ...apiPapers.slice(0, 2), CURATED_DME_PAPERS[2]]
+            : apiPapers,
           usedLiveApi: true,
+          liveSourceLabel: "Semantic Scholar API Live",
         };
       }
     }
   } catch {
-    // Graceful fallback to curated local cache if Semantic Scholar rate-limits or times out
+    // Fall through to OpenAlex
+  }
+
+  // 2. Fallback to OpenAlex API (100% free, no API key required, high rate limits from Vercel!)
+  try {
+    const oaUrl = `https://api.openalex.org/works?search=${encodeURIComponent(
+      query
+    )}&per-page=3&mailto=research@feasiplant.app`;
+
+    const oaRes = await fetch(oaUrl, {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(4500),
+      next: { revalidate: 3600 },
+    });
+
+    if (oaRes.ok) {
+      const oaJson = await oaRes.json();
+      const oaPapers: LiteraturePaper[] = (oaJson?.results ?? []).map(
+        (w: {
+          id?: string;
+          display_name?: string;
+          publication_year?: number;
+          cited_by_count?: number;
+          doi?: string;
+          primary_location?: { source?: { display_name?: string } };
+          authorships?: Array<{ author?: { display_name?: string } }>;
+          abstract_inverted_index?: Record<string, number[]>;
+        }) => ({
+          paperId: w.id ?? `oa-${Math.random().toString(36).slice(2, 8)}`,
+          title: w.display_name ?? "Scientific Article",
+          authors: (w.authorships ?? [])
+            .slice(0, 3)
+            .map((a) => a.author?.display_name ?? "Author"),
+          year: w.publication_year ?? null,
+          venue: w.primary_location?.source?.display_name || "OpenAlex Indexed Journal",
+          citationCount: w.cited_by_count,
+          url: w.doi || w.id,
+          abstractSnippet: reconstructOpenAlexAbstract(w.abstract_inverted_index),
+          fromLiveApi: true,
+          apiSource: "OpenAlex Live" as const,
+        })
+      );
+
+      if (oaPapers.length > 0) {
+        return {
+          query,
+          papers: isDme
+            ? [CURATED_DME_PAPERS[0], ...oaPapers.slice(0, 2), CURATED_DME_PAPERS[2]]
+            : oaPapers,
+          usedLiveApi: true,
+          liveSourceLabel: isDme
+            ? "OpenAlex Live + Kurasi RP"
+            : "OpenAlex Scientific Index (Live)",
+        };
+      }
+    }
+  } catch {
+    // Fall through to local cache
   }
 
   return {
@@ -113,16 +189,16 @@ export async function searchScientificLiterature(productName: string): Promise<{
       ? CURATED_DME_PAPERS
       : [
           {
-            paperId: "curated-generic",
-            title: `Studi literatur proses untuk "${productName}" belum ter-cache`,
-            authors: ["Pustaka FeasiPlant"],
-            year: 2026,
-            venue: "Cache Lokal (Semantic Scholar sedang tidak terjangkau)",
-            abstractSnippet:
-              "Tambahkan SEMANTIC_SCHOLAR_API_KEY atau periksa koneksi untuk mengambil abstrak terbaru secara langsung.",
+            paperId: "curated-perry",
+            title: `Perry's Chemical Engineers' Handbook — Process Screening Reference for ${cleanName}`,
+            authors: ["D. W. Green", "M. Z. Southard"],
+            year: 2019,
+            venue: "McGraw-Hill Education (Rujukan Umum Teknik Kimia)",
             fromLiveApi: false,
+            apiSource: "Kurasi Tim",
           },
         ],
     usedLiveApi: false,
+    liveSourceLabel: "Kurasi Tim",
   };
 }

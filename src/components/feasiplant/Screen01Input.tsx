@@ -274,6 +274,32 @@ export function Screen01Input({
               type="button"
               onClick={() =>
                 applyPreset({
+                  product: "Etil Asetat",
+                  cap: 30000,
+                  unit: "ton/tahun",
+                })
+              }
+              className="rounded-[8px] border border-[#dee1df] bg-white px-3 py-1.5 text-[12px] font-medium text-[#1b1f1e] hover:bg-[#f3f4f2]"
+            >
+              Produk Lain: Etil Asetat 30.000 TPA
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                applyPreset({
+                  product: "Tri Nitro Toluena",
+                  cap: 20000,
+                  unit: "ton/tahun",
+                })
+              }
+              className="rounded-[8px] border border-[#fecaca] bg-[#fef2f2] px-3 py-1.5 text-[12px] font-semibold text-[#b91c1c] hover:bg-[#fee2e2]"
+            >
+              Uji Penolakan: Tri Nitro Toluena (TNT)
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                applyPreset({
                   product: "Asetat Anhidrida",
                   cap: 10000,
                   unit: "ton/tahun",

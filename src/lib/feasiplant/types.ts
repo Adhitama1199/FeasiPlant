@@ -10,7 +10,6 @@ export interface FeasiPlantInput {
   productName: string;
   capacityValue: number;
   capacityUnit: "ton/tahun" | "kg/jam" | "ton/hari";
-  // Optional overrides (expandable section in 01 · Input)
   processRoute?: "dehidrasi_metanol_alumina_silika" | "otomatis";
   reactorTempC?: number;
   reactorPressureBar?: number;
@@ -29,10 +28,15 @@ export interface SafetyCheckCard {
 
 export interface SafetyScreeningResult {
   passed: boolean;
-  rejectionCategory?: "legalitas_terlarang" | "prekursor_terbatas" | "kimia_tidak_terbukti";
+  rejectionCategory?:
+    | "legalitas_terlarang"
+    | "prekursor_terbatas"
+    | "bahan_peledak"
+    | "kimia_tidak_terbukti";
   productNormalized: string;
   matchedCaseId: string | null;
   caseSupported: boolean;
+  simulationTier: "calibrated_dme" | "general_stoichiometric" | "none";
   cards: SafetyCheckCard[];
   rejectionReasons: string[];
   abiraMessage: string;
@@ -49,6 +53,7 @@ export interface LiteraturePaper {
   url?: string;
   abstractSnippet?: string;
   fromLiveApi: boolean;
+  apiSource?: "Semantic Scholar Live" | "OpenAlex Live" | "Kurasi Tim";
 }
 
 export interface SupplierEntry {
@@ -83,6 +88,7 @@ export interface LocationRecommendationResult {
     utilityReadiness: number;
     landEcosystem: number;
   };
+  supplierReferenceName?: string;
   candidates: LocationCandidate[];
   badge: SourcedBadge;
 }
@@ -90,11 +96,12 @@ export interface LocationRecommendationResult {
 export interface StreamSummary {
   streamId: string;
   name: string;
-  phase: "Cair" | "Uap";
+  phase: "Cair" | "Uap" | "Gas" | "Campuran";
   massFlowKgPerHr: number;
   molarFlowKmolPerHr: number;
   tempC: number;
   pressureKpa: number;
+  compositionText?: string;
   compositionMassFrac: {
     CH3OH: number;
     H2O: number;
@@ -119,7 +126,16 @@ export interface BfdEdge {
 }
 
 export interface DmeSimulationResult {
-  engineMode: "python_calibrated_rp" | "dwsim_mcp_live";
+  engineMode:
+    | "python_calibrated_rp"
+    | "dwsim_mcp_live"
+    | "general_stoichiometric_ai"
+    | "general_curated_template";
+  routeTitle?: string;
+  reactionEquation?: string;
+  catalystSummary?: string;
+  primaryFeedName?: string;
+  productShortName?: string;
   capacityTpa: number;
   operatingHoursPerYear: number;
   reactorTempC: number;
@@ -138,6 +154,7 @@ export interface DmeSimulationResult {
     isClosed: boolean;
   };
   validityCheck: {
+    referenceModelLabel?: string;
     bercicTempRangeC: [number, number];
     bercicPressureRangeBar: [number, number];
     tempInBercicRange: boolean;
@@ -183,7 +200,7 @@ export interface EconomicsResult {
   wciBillionRp: number;
   additionalCostBillionRp: number;
   tciPointBillionRp: number;
-  tciRangeClass5BillionRp: [number, number]; // AACE Class 5 (-50% to +100% or practical -30% to +50%)
+  tciRangeClass5BillionRp: [number, number];
   tciAaceExtremeBillionRp: [number, number];
   annualProductionCostBillionRp: number;
   annualRevenueBillionRp: number;
@@ -212,7 +229,13 @@ export interface AbiraConclusion {
   narrative: string;
   reasons: string[];
   unknowns: string[];
-  llmProviderUsed: "gemini" | "groq" | "deterministic_fallback";
+  llmProviderUsed:
+    | "gemini"
+    | "groq"
+    | "openai"
+    | "anthropic"
+    | "openrouter"
+    | "deterministic_fallback";
 }
 
 export interface FeasiPlantResult {

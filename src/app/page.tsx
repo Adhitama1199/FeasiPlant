@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { CompareModal } from "@/components/feasiplant/CompareModal";
 import { Navbar } from "@/components/feasiplant/Navbar";
 import { Screen01Input } from "@/components/feasiplant/Screen01Input";
@@ -12,6 +12,8 @@ import { ScreenStep, Stepper } from "@/components/feasiplant/Stepper";
 import { TechnicalReportPdf } from "@/components/feasiplant/TechnicalReportPdf";
 import { FeasiPlantInput, FeasiPlantResult } from "@/lib/feasiplant/types";
 
+const HISTORY_STORAGE_KEY = "feasiplant_screening_history_v2";
+
 const DEFAULT_INPUT: FeasiPlantInput = {
   productName: "Dimetil eter (DME)",
   capacityValue: 50000,
@@ -21,6 +23,17 @@ const DEFAULT_INPUT: FeasiPlantInput = {
   reactorPressureBar: 12,
   enableRecycle: true,
 };
+
+function isSameScenarioSignature(a: FeasiPlantResult, b: FeasiPlantResult): boolean {
+  return (
+    a.safety.productNormalized.toLowerCase() ===
+      b.safety.productNormalized.toLowerCase() &&
+    a.capacityTpa === b.capacityTpa &&
+    a.simulation?.reactorTempC === b.simulation?.reactorTempC &&
+    a.simulation?.reactorPressureBar === b.simulation?.reactorPressureBar &&
+    a.simulation?.enableRecycle === b.simulation?.enableRecycle
+  );
+}
 
 export default function HomePage() {
   const [currentStep, setCurrentStep] = useState<ScreenStep>(1);
@@ -32,6 +45,38 @@ export default function HomePage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showPdfPreview, setShowPdfPreview] = useState(false);
   const [showCompare, setShowCompare] = useState(false);
+
+  // Load saved history from localStorage on mount
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(HISTORY_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) setHistory(parsed.slice(0, 6));
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const persistHistory = (next: FeasiPlantResult[]) => {
+    setHistory(next);
+    try {
+      localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
+
+  const handleDeleteHistoryItem = (projectId: string) => {
+    const filtered = history.filter((h) => h.projectId !== projectId);
+    persistHistory(filtered);
+  };
+
+  const handleClearAllHistory = () => {
+    persistHistory([]);
+    setShowCompare(false);
+  };
 
   const handleRunScreening = async (input: FeasiPlantInput) => {
     setIsSubmitting(true);
@@ -53,13 +98,15 @@ export default function HomePage() {
 
       const typed = data as FeasiPlantResult;
       setResult(typed);
-      setHistory((prev) => [typed, ...prev.slice(0, 4)]);
+
+      // Deduplicate identical scenario signatures so running the same input twice replaces the duplicate
+      const withoutDup = history.filter((h) => !isSameScenarioSignature(h, typed));
+      persistHistory([typed, ...withoutDup].slice(0, 5));
+
       setCurrentStep(2);
 
       if (!typed.safety.passed) {
         setMaxReachedStep(2);
-      } else if (!typed.simulation) {
-        setMaxReachedStep(5);
       } else {
         setMaxReachedStep(5);
       }
@@ -175,10 +222,10 @@ export default function HomePage() {
           />
         )}
 
-        {/* On-screen preview of the Technical Specification PDF */}
+        {/* On-screen preview of the Technical Specification PDF (scrolls horizontally on narrow mobile screens) */}
         {currentStep === 5 && result && showPdfPreview && (
-          <div className="mt-8 rounded-[14px] border border-[#dee1df] bg-white p-6 shadow-sm">
-            <div className="mb-4 flex items-center justify-between border-b border-[#dee1df] pb-3">
+          <div className="mt-8 rounded-[14px] border border-[#dee1df] bg-white p-4 shadow-sm sm:p-6">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#dee1df] pb-3">
               <p className="text-[13px] font-bold uppercase tracking-wide text-[#1e7a57]">
                 Pratinjau Dokumen PDF (Gaya Technical Specification)
               </p>
@@ -190,7 +237,9 @@ export default function HomePage() {
                 Cetak / Simpan sebagai PDF
               </button>
             </div>
-            <TechnicalReportPdf result={result} />
+            <div className="overflow-x-auto pb-2">
+              <TechnicalReportPdf result={result} />
+            </div>
           </div>
         )}
       </main>
@@ -207,6 +256,8 @@ export default function HomePage() {
           history={history}
           onClose={() => setShowCompare(false)}
           onSelectProject={handleSelectFromHistory}
+          onDeleteItem={handleDeleteHistoryItem}
+          onClearAll={handleClearAllHistory}
         />
       )}
     </div>

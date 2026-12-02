@@ -31,19 +31,21 @@ export function Navbar({
           </span>
         </button>
 
-        <div className="flex items-center gap-3">
-          {historyCount >= 2 && (
+        <div className="flex flex-wrap items-center gap-2.5">
+          {historyCount >= 1 && (
             <button
               type="button"
               onClick={onOpenCompare}
               className="rounded-[8px] border border-[#dee1df] bg-[#f3f4f2] px-3 py-1.5 text-[12.5px] font-semibold text-[#1b1f1e] hover:bg-[#e8eae7] transition-colors"
             >
-              Bandingkan ({historyCount})
+              Riwayat &amp; Bandingkan ({historyCount})
             </button>
           )}
+
           <span className="text-[13px] font-medium text-[#5f6462]">
             {contextLabel}
           </span>
+
           {contextLabel !== "Proyek baru" && (
             <button
               type="button"

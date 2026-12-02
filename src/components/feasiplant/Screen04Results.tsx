@@ -17,6 +17,11 @@ export function Screen04Results({
   onNext,
 }: Screen04ResultsProps) {
   const { massBalance, validityCheck, energyDutiesKw } = simulation;
+  const isDme =
+    simulation.engineMode === "python_calibrated_rp" ||
+    simulation.engineMode === "dwsim_mcp_live";
+
+  const productLabel = simulation.productShortName || "DME";
 
   return (
     <div className="flex flex-col gap-6">
@@ -27,7 +32,11 @@ export function Screen04Results({
         <p className="mt-1 text-[15px] text-[#5f6462]">
           {simulation.engineMode === "dwsim_mcp_live"
             ? "Angka di bawah diambil langsung dari DWSIM MCP, bukan dari tebakan AI."
-            : "Angka di bawah dihitung deterministik oleh model terkalibrasi DWSIM / RP DME (bukan tebakan AI)."}
+            : isDme
+            ? "Angka di bawah dihitung deterministik oleh model terkalibrasi DWSIM / RP DME (bukan tebakan AI)."
+            : `Neraca massa & energi dihitung deterministik oleh Solver Stoikiometri-Termodinamika untuk rute: ${
+                simulation.routeTitle ?? result.safety.productNormalized
+              }.`}
         </p>
       </div>
 
@@ -80,7 +89,7 @@ export function Screen04Results({
                 </span>
               </div>
               <div className="flex items-center justify-between py-2.5">
-                <span className="text-[#5f6462]">Keluar (DME + air)</span>
+                <span className="text-[#5f6462]">Keluar (produk + samping)</span>
                 <span className="font-semibold text-[#1b1f1e]">
                   {massBalance.totalOutKgPerHr.toLocaleString("id-ID")} kg/jam
                 </span>
@@ -103,21 +112,21 @@ export function Screen04Results({
         <div className="flex flex-col justify-between rounded-[14px] border border-[#dee1df] bg-white p-5">
           <div>
             <h2 className="text-[16px] font-bold text-[#1b1f1e]">
-              Konversi metanol
+              {isDme ? "Konversi metanol" : "Konversi reaktor (1-lintas)"}
             </h2>
             <p className="mt-2 text-[40px] font-bold leading-tight text-[#1b1f1e]">
               {simulation.methanolConversionSinglePassPct} %
             </p>
             <p className="mt-1.5 text-[13px] text-[#5f6462]">
-              Reaktor Fixed Bed R-01 (Al₂O₃·SiO₂),{" "}
+              {simulation.catalystSummary ?? "Reaktor Fixed Bed R-01 (Al₂O₃·SiO₂)"},{" "}
               {simulation.enableRecycle
-                ? `dengan daur ulang metanol ${massBalance.recycleKgPerHr.toLocaleString(
+                ? `dengan daur ulang ${massBalance.recycleKgPerHr.toLocaleString(
                     "id-ID"
                   )} kg/jam.`
                 : "1 kali lintas (tanpa daur ulang)."}
             </p>
             <p className="mt-1.5 text-[12.5px] font-medium text-[#1e7a57]">
-              Kemurnian DME produk: {simulation.overallDmePurityWtPct}% berat (
+              Kemurnian {productLabel}: {simulation.overallDmePurityWtPct}% berat (
               {massBalance.dmeProductKgPerHr.toLocaleString("id-ID")} kg/jam)
             </p>
           </div>
@@ -148,8 +157,10 @@ export function Screen04Results({
                   }`}
                 >
                   {validityCheck.tempInBercicRange
-                    ? "Dalam rentang B&L"
-                    : "Di luar B&L (dalam RP)"}
+                    ? "Dalam rentang literatur"
+                    : isDme
+                    ? "Di luar B&L (dalam RP)"
+                    : "Di luar rentang literatur"}
                 </span>
               </div>
 
@@ -168,8 +179,8 @@ export function Screen04Results({
                   }`}
                 >
                   {validityCheck.pressureInBercicRange
-                    ? "Dalam rentang B&L"
-                    : "Di luar rentang B&L"}
+                    ? "Dalam rentang literatur"
+                    : "Di luar rentang literatur"}
                 </span>
               </div>
             </div>
@@ -180,9 +191,11 @@ export function Screen04Results({
           <div className="mt-4">
             <SourcedTags
               badge={{
-                source: "Berčič & Levec (1992) + RP DME",
-                confidence: "tinggi",
-                isExampleData: false,
+                source:
+                  validityCheck.referenceModelLabel ||
+                  "Berčič & Levec (1992) + RP DME",
+                confidence: isDme ? "tinggi" : "sedang",
+                isExampleData: !isDme,
               }}
             />
           </div>
@@ -223,9 +236,14 @@ export function Screen04Results({
                     </td>
                     <td className="py-2 pr-2">{s.tempC}</td>
                     <td className="py-2 text-[#5f6462]">
-                      CH₃OH {(s.compositionMassFrac.CH3OH * 100).toFixed(1)}% ·
-                      DME {(s.compositionMassFrac.CH3OCH3 * 100).toFixed(1)}% ·
-                      H₂O {(s.compositionMassFrac.H2O * 100).toFixed(1)}%
+                      {s.compositionText ??
+                        `CH₃OH ${(s.compositionMassFrac.CH3OH * 100).toFixed(
+                          1
+                        )}% · DME ${(
+                          s.compositionMassFrac.CH3OCH3 * 100
+                        ).toFixed(1)}% · H₂O ${(
+                          s.compositionMassFrac.H2O * 100
+                        ).toFixed(1)}%`}
                     </td>
                   </tr>
                 ))}
@@ -240,13 +258,13 @@ export function Screen04Results({
           </h3>
           <div className="mt-3 grid grid-cols-2 gap-3 text-[13px]">
             <div className="rounded-[8px] bg-[#f8f9f8] p-3">
-              <p className="text-[#5f6462]">Vaporizer (E-01)</p>
+              <p className="text-[#5f6462]">Pra-pemanas / Penguap</p>
               <p className="font-bold text-[#1b1f1e]">
                 {energyDutiesKw.vaporizerE01.toLocaleString("id-ID")} kW
               </p>
             </div>
             <div className="rounded-[8px] bg-[#f8f9f8] p-3">
-              <p className="text-[#5f6462]">Heater Umpan (E-02)</p>
+              <p className="text-[#5f6462]">Heater Umpan</p>
               <p className="font-bold text-[#1b1f1e]">
                 {energyDutiesKw.heaterE02.toLocaleString("id-ID")} kW
               </p>
@@ -268,10 +286,11 @@ export function Screen04Results({
           {result.suppliers[0] && (
             <div className="mt-3 rounded-[8px] border border-[#eef0ef] p-3 text-[12.5px]">
               <p className="font-semibold text-[#1b1f1e]">
-                Pemasok Metanol Acuan: {result.suppliers[0].supplierName}
+                Pemasok Bahan Baku Acuan: {result.suppliers[0].supplierName}
               </p>
               <p className="text-[#5f6462]">
-                {result.suppliers[0].location} · {result.suppliers[0].referencePriceText}
+                {result.suppliers[0].location} ·{" "}
+                {result.suppliers[0].referencePriceText}
               </p>
             </div>
           )}
