@@ -26,6 +26,16 @@ export function Screen05Conclusion({
 
   const { economics, locations, conclusion, epcReferral } = result;
 
+  const productLabel = economics?.productLabel ?? "produk";
+  const paybackNotReached = economics ? economics.paybackPointYears >= 99 : false;
+  const hasBaseValues = economics?.baseRoiPct !== undefined;
+  const locationScored =
+    !!locations && locations.scored !== false && locations.candidates.length > 0;
+  const hoursPerDay =
+    economics?.operatingHoursPerYear && economics?.operatingDaysPerYear
+      ? Math.round(economics.operatingHoursPerYear / economics.operatingDaysPerYear)
+      : null;
+
   const badgeToneClass =
     conclusion.verdictTone === "feasible_needs_engineer"
       ? "bg-[#e3f5ec] text-[#1e7a57] border-[#b9e6d2]"
@@ -93,6 +103,12 @@ export function Screen05Conclusion({
                 Titik tengah: Rp {economics.tciPointBillionRp.toLocaleString("id-ID")} M · Kelas 5 AACE (−50% s.d. +100%: Rp{" "}
                 {economics.tciAaceExtremeBillionRp[0]}–{economics.tciAaceExtremeBillionRp[1]} M)
               </p>
+              {economics.batteryLimit && (
+                <p className="mt-1.5 text-[12px] text-[#5f6462]">
+                  <span className="font-semibold text-[#1b1f1e]">Batas pabrik:</span>{" "}
+                  {economics.batteryLimit}
+                </p>
+              )}
             </div>
             <div className="mt-4 flex flex-col gap-2">
               <SourcedTags badge={economics.badge} />
@@ -115,20 +131,34 @@ export function Screen05Conclusion({
                 Periode pengembalian &amp; IRR
               </p>
               <p className="mt-1.5 text-[24px] font-bold text-[#1b1f1e]">
-                {economics.paybackRangeYears[0] >= 99
+                {paybackNotReached
                   ? "Tidak balik modal"
-                  : `${economics.paybackRangeYears[0]} s.d. ${economics.paybackRangeYears[1]} tahun`}
+                  : `±${economics.paybackPointYears.toLocaleString("id-ID")} tahun`}
               </p>
               <p className="mt-1 text-[12.5px] text-[#5f6462]">
-                IRR: {economics.irrRangePct[0]}%–{economics.irrRangePct[1]}% · ROI:{" "}
-                {economics.roiRangePct[0]}%–{economics.roiRangePct[1]}% · BEP:{" "}
-                {economics.bepPct}%
+                {paybackNotReached
+                  ? "Pada harga dasar, biaya produksi melampaui pendapatan."
+                  : `Pada harga dasar · rentang ${economics.paybackRangeYears[0]}–${economics.paybackRangeYears[1]} tahun ${
+                      economics.rangeBasisNote ? "(hanya ketidakpastian TCI)" : ""
+                    }`}
               </p>
+              <p className="mt-1 text-[12.5px] text-[#5f6462]">
+                {hasBaseValues
+                  ? `IRR: ${economics.baseIrrPct}% · ROI: ${economics.baseRoiPct}%`
+                  : `IRR: ${economics.irrRangePct[0]}%–${economics.irrRangePct[1]}% · ROI: ${economics.roiRangePct[0]}%–${economics.roiRangePct[1]}%`}{" "}
+                · BEP:{" "}
+                {economics.bepReached === false ? "tidak tercapai" : `${economics.bepPct}%`}
+              </p>
+              {economics.priceRiskWarning && (
+                <p className="mt-2 rounded-[8px] border border-[#fcd34d] bg-[#fffbeb] px-3 py-2 text-[12.5px] font-semibold text-[#92400e]">
+                  ⚠ {economics.priceRiskWarning}
+                </p>
+              )}
             </div>
             <div className="mt-4 flex flex-col gap-2">
               <SourcedTags
                 badge={{
-                  source: "Model Python Kelas 5 (sensitivitas harga DME ±20%)",
+                  source: `Model Kelas 5 FeasiPlant (sensitivitas harga ${productLabel} ±20%)`,
                   confidence: economics.badge.confidence,
                   isExampleData: economics.badge.isExampleData,
                 }}
@@ -151,25 +181,44 @@ export function Screen05Conclusion({
               <p className="text-[13px] font-medium text-[#5f6462]">
                 Kandidat lokasi
               </p>
-              <p className="mt-1.5 text-[22px] font-bold text-[#1b1f1e]">
-                {locations.candidates[0]?.name}
-              </p>
-              <p className="mt-1 text-[12.5px] text-[#5f6462]">
-                Skor {locations.candidates[0]?.weightedScore}/100 ·{" "}
-                {locations.candidates.length} kawasan industri dengan bobot terbuka
-              </p>
+              {locationScored ? (
+                <>
+                  <p className="mt-1.5 text-[22px] font-bold text-[#1b1f1e]">
+                    {locations.candidates[0]?.name}
+                  </p>
+                  <p className="mt-1 text-[12.5px] text-[#5f6462]">
+                    Skor {locations.candidates[0]?.weightedScore}/100 ·{" "}
+                    {locations.candidates.length} kawasan industri dengan bobot terbuka
+                    {locations.supplierMaterial
+                      ? ` · jarak ke pemasok ${locations.supplierMaterial}`
+                      : ""}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="mt-1.5 text-[18px] font-bold text-[#1b1f1e]">
+                    Skor lokasi belum dihitung untuk produk ini
+                  </p>
+                  <p className="mt-1 text-[12.5px] text-[#5f6462]">
+                    {locations.notScoredReason ??
+                      "Template belum punya data pemasok bahan baku utama."}
+                  </p>
+                </>
+              )}
             </div>
             <div className="mt-4 flex flex-col gap-2">
               <SourcedTags badge={locations.badge} />
-              <button
-                type="button"
-                onClick={() => setActiveTab(activeTab === "loc" ? "none" : "loc")}
-                className="text-left text-[12.5px] font-semibold text-[#1e7a57] hover:underline"
-              >
-                {activeTab === "loc"
-                  ? "Tutup perbandingan lokasi ▲"
-                  : "Lihat bobot & peringkat kawasan industri ▼"}
-              </button>
+              {locationScored && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab(activeTab === "loc" ? "none" : "loc")}
+                  className="text-left text-[12.5px] font-semibold text-[#1e7a57] hover:underline"
+                >
+                  {activeTab === "loc"
+                    ? "Tutup perbandingan lokasi ▲"
+                    : "Lihat bobot & peringkat kawasan industri ▼"}
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -205,6 +254,44 @@ export function Screen05Conclusion({
             </div>
           </div>
 
+          {(economics.operatingHoursPerYear || economics.productPriceRpPerKg !== undefined) && (
+            <div className="mt-3 space-y-2 rounded-[8px] bg-[#f8f9f8] p-3 text-[12.5px] text-[#5f6462]">
+              {economics.operatingHoursPerYear && (
+                <p>
+                  <span className="font-semibold text-[#1b1f1e]">Basis jam operasi:</span>{" "}
+                  {economics.operatingDaysPerYear && hoursPerDay
+                    ? `${economics.operatingDaysPerYear} hari × ${hoursPerDay} jam = `
+                    : ""}
+                  {economics.operatingHoursPerYear.toLocaleString("id-ID")} jam/tahun (dipakai
+                  sama untuk laju umpan, bahan baku, utilitas, dan pendapatan)
+                  {economics.annualSalesTonnes !== undefined &&
+                    ` · Volume jual: ${economics.annualSalesTonnes.toLocaleString("id-ID")} ton/tahun`}
+                </p>
+              )}
+              {economics.productPriceRpPerKg !== undefined && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span>
+                    <span className="font-semibold text-[#1b1f1e]">Harga jual {productLabel}:</span>{" "}
+                    Rp {economics.productPriceRpPerKg.toLocaleString("id-ID")}/kg
+                  </span>
+                  {economics.productPriceBadge && (
+                    <SourcedTags badge={economics.productPriceBadge} />
+                  )}
+                </div>
+              )}
+              {economics.feedPriceNote && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span>
+                    <span className="font-semibold text-[#1b1f1e]">Harga bahan baku:</span>{" "}
+                    {economics.feedPriceNote}
+                  </span>
+                  {economics.feedPriceBadge && <SourcedTags badge={economics.feedPriceBadge} />}
+                </div>
+              )}
+              {economics.rangeBasisNote && <p>{economics.rangeBasisNote}</p>}
+            </div>
+          )}
+
           <div className="mt-4 overflow-x-auto">
             <table className="w-full text-left text-[13px]">
               <thead>
@@ -232,12 +319,12 @@ export function Screen05Conclusion({
                     <td className="py-2">
                       <span
                         className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                          s.viable
+                          s.viable && !s.isLoss
                             ? "bg-[#e3f5ec] text-[#1e7a57]"
                             : "bg-[#fef2f2] text-[#b91c1c]"
                         }`}
                       >
-                        {s.viable ? "Menarik" : "Risiko tinggi"}
+                        {s.isLoss ? "Rugi" : s.viable ? "Menarik" : "Risiko tinggi"}
                       </span>
                     </td>
                   </tr>
@@ -249,7 +336,7 @@ export function Screen05Conclusion({
         </div>
       )}
 
-      {activeTab === "loc" && locations && (
+      {activeTab === "loc" && locations && locationScored && (
         <div className="rounded-[14px] border border-[#dee1df] bg-white p-5">
           <h3 className="text-[16px] font-bold text-[#1b1f1e]">
             Peringkat Kandidat Kawasan Industri (Bobot Transparan)
@@ -262,13 +349,20 @@ export function Screen05Conclusion({
             <strong>{locations.weights.utilityReadiness * 100}%</strong> · Lahan
             &amp; Ekosistem{" "}
             <strong>{locations.weights.landEcosystem * 100}%</strong>.
+            {locations.supplierReferenceName && (
+              <>
+                {" "}Acuan jarak bahan baku: <strong>{locations.supplierReferenceName}</strong>.
+              </>
+            )}
           </p>
           <div className="mt-3 overflow-x-auto">
             <table className="w-full text-left text-[13px]">
               <thead>
                 <tr className="border-b border-[#dee1df] text-[#5f6462]">
                   <th className="py-2 pr-3">Kawasan Industri</th>
-                  <th className="py-2 pr-3">Jarak ke KMI</th>
+                  <th className="py-2 pr-3">
+                    Jarak ke pemasok{locations.supplierMaterial ? ` ${locations.supplierMaterial}` : ""}
+                  </th>
                   <th className="py-2 pr-3">Skor Total</th>
                   <th className="py-2">Catatan</th>
                 </tr>

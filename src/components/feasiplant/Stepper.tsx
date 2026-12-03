@@ -6,6 +6,8 @@ interface StepperProps {
   currentStep: ScreenStep;
   rejectedAtStep2?: boolean;
   maxReachedStep: ScreenStep;
+  /** Langkah yang benar-benar sudah dibuka pengguna; hanya langkah ini yang diberi ✓. */
+  visitedSteps?: ScreenStep[];
   onSelectStep: (step: ScreenStep) => void;
 }
 
@@ -21,6 +23,7 @@ export function Stepper({
   currentStep,
   rejectedAtStep2 = false,
   maxReachedStep,
+  visitedSteps,
   onSelectStep,
 }: StepperProps) {
   return (
@@ -28,10 +31,11 @@ export function Stepper({
       {STEPS.map((item, idx) => {
         const isCurrent = item.step === currentStep;
         const isRejectedHere = rejectedAtStep2 && item.step === 2;
+        // P7.1: ✓ hanya untuk langkah yang sudah dikunjungi (bukan sekadar terbuka).
         const isDone =
           !isRejectedHere &&
-          (item.step < currentStep ||
-            (item.step <= maxReachedStep && item.step !== currentStep && item.step < maxReachedStep));
+          !isCurrent &&
+          (visitedSteps ? visitedSteps.includes(item.step) : item.step < currentStep);
         const canClick =
           item.step <= maxReachedStep && !(rejectedAtStep2 && item.step > 2);
 
@@ -48,7 +52,7 @@ export function Stepper({
           pillClass = "bg-[#e3f5ec] border border-transparent text-[#1e7a57]";
           badgeClass = "bg-[#6acca4] text-[#1b1f1e]";
           badgeContent = String(item.step);
-        } else if (isDone || item.step < currentStep) {
+        } else if (isDone) {
           pillClass = "bg-white border border-[#b9e6d2] text-[#1e7a57]";
           badgeClass = "bg-[#e3f5ec] text-[#1e7a57]";
           badgeContent = "✓";

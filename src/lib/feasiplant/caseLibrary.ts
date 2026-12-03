@@ -1,4 +1,9 @@
-import { SupplierEntry } from "./types";
+import {
+  OPERATING_DAYS_PER_YEAR,
+  OPERATING_HOURS_PER_DAY,
+  OPERATING_HOURS_PER_YEAR,
+} from "./constants";
+import { SourcedBadge, SupplierEntry } from "./types";
 
 /**
  * Curated engineering & economic baseline extracted from:
@@ -10,10 +15,12 @@ export const DME_RP_BASELINE = {
   title: "Dimetil Eter (DME) via Dehidrasi Metanol",
   catalyst: "Alumina Silika (Al₂O₃·SiO₂)",
   reactorType: "Fixed Bed Reactor Multi Tube (R-01)",
-  operatingDaysPerYear: 330,
-  operatingHoursPerDay: 24,
-  operatingHoursPerYear: 7920,
+  operatingDaysPerYear: OPERATING_DAYS_PER_YEAR,
+  operatingHoursPerDay: OPERATING_HOURS_PER_DAY,
+  operatingHoursPerYear: OPERATING_HOURS_PER_YEAR,
   baselineCapacityTpa: 27000,
+  batteryLimit:
+    "Basis RP DME: metanol grade industri dibeli dari luar batas pabrik; lingkup proses mencakup penguapan umpan, reaktor R-01, kolom D-11/D-21, dan daur ulang metanol.",
   // Stream 1: Fresh Methanol Feed
   freshFeedKgPerHr: 4796.85,
   freshFeedKmolPerHr: 150.0,
@@ -61,9 +68,21 @@ export const DME_RP_BASELINE = {
     pressureRangeBar: [10.0, 16.0] as [number, number],
   },
   // Economic Baseline (2030 projection, CEPCI 2030 = 1004.32)
+  // Diverifikasi ke PDF RP (OCR + cek visual, 3 Des 2026): Bab IX hal. 75, 81–82, 91; Bab XI hal. 116–117;
+  // Tabel 1.3 hal. 9; Lampiran H (kurs Rp 18.051, 330 hari/tahun).
   economicsBaseline: {
-    methanolPriceRpPerKg: 6653,
-    dmePriceRpPerKg: 21400,
+    kursRpPerUsd: 18051,
+    // Harga acuan Bab I Tabel 1.3 (Margin Keuntungan Kotor), BUKAN basis evaluasi ekonomi Bab IX:
+    methanolPriceMkkRpPerKg: 6653, // imarcgroup, 2026
+    dmePriceMkkRpPerKg: 21400, // alibaba.com, 2025
+    // Harga basis evaluasi ekonomi Bab IX (proyeksi 2030). Tidak tertulis eksplisit di PDF versi
+    // Turnitin (Lampiran H terpotong), sehingga diturunkan dari angka RP:
+    // - DME: Total Revenue Rp 633.590.100.000 ÷ 27.000.000 kg = Rp 23.466,30/kg (= USD 1,30 × Rp 18.051 tepat).
+    dmePriceRpPerKg: 23466.3,
+    // - Bahan baku (Tabel 9.15 Raw Material) dan pembagian biaya tetap/berubah untuk BEP:
+    rawMaterialCostRp: 289394836840,
+    variableCostRp: 401750363016, // Tabel 9.15 (termasuk raw material)
+    fixedCostRp: 107491912475, // Tabel 9.14
     grossMarginPerKgDmeRp: 12143.65,
     cepci2024: 800,
     cepci2030Forecast: 1004.32,
@@ -75,6 +94,8 @@ export const DME_RP_BASELINE = {
     additionalCostRp: 6770600000,
     tciRp: 98550305712,
     annualProductionCostRp: 581539986472,
+    // Total Revenue RP (Bab XI) = 27.000 t × Rp 23.466,30/kg. Selisih yang dulu terlihat (≈29.607 t)
+    // muncul karena dibagi harga Bab I (Rp 21.400), bukan harga basis 2030 Bab IX.
     annualRevenueRp: 633590100000,
     paybackYears: 2.75,
     roiPct: 32.02,
@@ -83,15 +104,34 @@ export const DME_RP_BASELINE = {
   },
 };
 
+/**
+ * Harga DME basis ekonomi RP (2030) diturunkan dari Total Revenue RP ÷ kapasitas.
+ * Sumber angka USD 1,30/kg ada di Lampiran H yang tidak lengkap pada PDF → keyakinan sedang.
+ */
+export const DME_PRICE_BADGE: SourcedBadge = {
+  source:
+    "RP DME Bab IX/XI: pendapatan Rp 633,59 M ÷ 27.000 t (≈ USD 1,30 × kurs Rp 18.051, basis 2030) · sumber harga USD perlu verifikasi",
+  confidence: "sedang",
+  isExampleData: false,
+};
+
+export const DME_METHANOL_PRICE_BADGE: SourcedBadge = {
+  source:
+    "RP DME Tabel 9.15: biaya bahan baku Rp 289,39 M/th ÷ umpan metanol (basis 2030; dianggap seluruhnya metanol)",
+  confidence: "sedang",
+  isExampleData: false,
+};
+
 export const DME_CURATED_SUPPLIERS: SupplierEntry[] = [
   {
     supplierName: "PT Kaltim Methanol Industri (KMI)",
     material: "Metanol Grade Industri (CH₃OH ≥ 99,85% wt)",
     location: "Kawasan Industri Bontang, Kalimantan Timur",
     puritySpec: "Basis RP: 99,92% wt CH₃OH, 0,08% wt H₂O",
-    referencePriceText: "Rp 6.653 / kg (acuan RP)",
+    referencePriceText:
+      "Rp 6.653 / kg (acuan RP Tabel 1.3, imarcgroup 2026); basis ekonomi 2030 ≈ Rp 7.617 / kg",
     badge: {
-      source: "Kurasi RP DME · Tabel MKK & Lokasi",
+      source: "Kurasi RP DME · Tabel 1.3 (MKK), Tabel 9.15 & Bab Lokasi",
       confidence: "tinggi",
       isExampleData: false,
     },
@@ -103,7 +143,7 @@ export const DME_CURATED_SUPPLIERS: SupplierEntry[] = [
     puritySpec: "≥ 99,85% wt CH₃OH (IMPCA standard)",
     referencePriceText: "± Rp 6.900 – 7.800 / kg (estimasi contoh)",
     badge: {
-      source: "Tabel Kurasi Tim · Pasar Regional",
+      source: "Tabel Kurasi Tim · estimasi harga regional",
       confidence: "sedang",
       isExampleData: true,
     },

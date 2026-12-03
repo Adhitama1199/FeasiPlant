@@ -33,7 +33,7 @@ export function Screen04Results({
           {simulation.engineMode === "dwsim_mcp_live"
             ? "Angka di bawah diambil langsung dari DWSIM MCP, bukan dari tebakan AI."
             : isDme
-            ? "Angka di bawah dihitung deterministik oleh model terkalibrasi DWSIM / RP DME (bukan tebakan AI)."
+            ? "Angka di bawah dihitung deterministik oleh solver proses yang dikalibrasi terhadap pra-rancangan (RP DME) & DWSIM (bukan tebakan AI)."
             : `Neraca massa & energi dihitung deterministik oleh Solver Stoikiometri-Termodinamika untuk rute: ${
                 simulation.routeTitle ?? result.safety.productNormalized
               }.`}
@@ -207,6 +207,16 @@ export function Screen04Results({
         nodes={simulation.bfd.nodes}
         edges={simulation.bfd.edges}
         footnote={simulation.bfd.footnote}
+        templateLabel={simulation.bfd.templateLabel ?? (isDme ? "DME (RP)" : undefined)}
+        topologyLabel={
+          simulation.bfd.topologyLabel ?? (isDme ? "Topologi RP / DWSIM Terstruktur" : undefined)
+        }
+        recycleFromLabel={
+          simulation.bfd.recycleFromLabel ?? (isDme ? "Dari Kolom D-21" : undefined)
+        }
+        recycleToLabel={
+          simulation.bfd.recycleToLabel ?? (isDme ? "Kembali ke Mixing Point (E-01)" : undefined)
+        }
       />
 
       {/* Compact Stream & Energy Summary */}
@@ -283,17 +293,22 @@ export function Screen04Results({
               </p>
             </div>
           </div>
-          {result.suppliers[0] && (
-            <div className="mt-3 rounded-[8px] border border-[#eef0ef] p-3 text-[12.5px]">
+          {result.suppliers.map((sup) => (
+            <div
+              key={`${sup.supplierName}-${sup.material}`}
+              className="mt-3 rounded-[8px] border border-[#eef0ef] p-3 text-[12.5px]"
+            >
               <p className="font-semibold text-[#1b1f1e]">
-                Pemasok Bahan Baku Acuan: {result.suppliers[0].supplierName}
+                Pemasok Bahan Baku Acuan: {sup.supplierName}
               </p>
               <p className="text-[#5f6462]">
-                {result.suppliers[0].location} ·{" "}
-                {result.suppliers[0].referencePriceText}
+                {sup.material} · {sup.location} · {sup.referencePriceText}
               </p>
+              <div className="mt-1.5">
+                <SourcedTags badge={sup.badge} />
+              </div>
             </div>
-          )}
+          ))}
         </div>
       </div>
 

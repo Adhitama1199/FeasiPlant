@@ -35,7 +35,7 @@ export function Screen01Input({
     initialInput.enableRecycle ?? true
   );
   const [feedstockSource, setFeedstockSource] = useState<string>(
-    initialInput.feedstockSource ?? "Metanol (PT Kaltim Methanol Industri)"
+    initialInput.feedstockSource ?? ""
   );
 
   const parseCapacityNumber = (raw: string): number => {
@@ -167,7 +167,7 @@ export function Screen01Input({
                     className="rounded-[8px] border border-[#dee1df] bg-white px-3 py-2 text-[14px] text-[#1b1f1e]"
                   />
                   <span className="text-[11px] text-[#5f6462]">
-                    Basis RP: 285 °C (Berčič &amp; Levec: 290–360 °C)
+                    Khusus DME · Basis RP: 285 °C (Berčič &amp; Levec: 290–360 °C)
                   </span>
                 </div>
                 <div className="flex flex-col gap-1">
@@ -182,7 +182,7 @@ export function Screen01Input({
                     className="rounded-[8px] border border-[#dee1df] bg-white px-3 py-2 text-[14px] text-[#1b1f1e]"
                   />
                   <span className="text-[11px] text-[#5f6462]">
-                    Basis RP: 12 bar (Berčič &amp; Levec: 1,5–2 bar)
+                    Khusus DME · Basis RP: 12 bar (Berčič &amp; Levec: 1,5–2 bar)
                   </span>
                 </div>
                 <div className="flex flex-col gap-1">
@@ -193,6 +193,7 @@ export function Screen01Input({
                     type="text"
                     value={feedstockSource}
                     onChange={(e) => setFeedstockSource(e.target.value)}
+                    placeholder="Opsional · contoh DME: metanol pemasok lokal"
                     className="rounded-[8px] border border-[#dee1df] bg-white px-3 py-2 text-[14px] text-[#1b1f1e]"
                   />
                 </div>
@@ -208,7 +209,7 @@ export function Screen01Input({
                     htmlFor="enableRecycle"
                     className="text-[13px] font-medium text-[#1b1f1e]"
                   >
-                    Aktifkan daur ulang metanol (Aliran 21)
+                    Aktifkan daur ulang umpan (DME: metanol Aliran 21)
                   </label>
                 </div>
               </div>
@@ -355,7 +356,7 @@ export function Screen01Input({
               </div>
               <div>
                 <p className="text-[14px] font-semibold text-[#1b1f1e]">
-                  Simulasi proses terkalibrasi DWSIM
+                  Solver proses yang dikalibrasi terhadap pra-rancangan &amp; DWSIM
                 </p>
                 <p className="text-[13px] text-[#5f6462]">
                   Neraca massa dan pemeriksaan validitas model

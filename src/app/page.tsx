@@ -38,6 +38,7 @@ function isSameScenarioSignature(a: FeasiPlantResult, b: FeasiPlantResult): bool
 export default function HomePage() {
   const [currentStep, setCurrentStep] = useState<ScreenStep>(1);
   const [maxReachedStep, setMaxReachedStep] = useState<ScreenStep>(1);
+  const [visitedSteps, setVisitedSteps] = useState<ScreenStep[]>([1]);
   const [activeInput, setActiveInput] = useState<FeasiPlantInput>(DEFAULT_INPUT);
   const [result, setResult] = useState<FeasiPlantResult | null>(null);
   const [history, setHistory] = useState<FeasiPlantResult[]>([]);
@@ -58,6 +59,11 @@ export default function HomePage() {
       // Ignore storage errors
     }
   }, []);
+
+  // P7.1: catat setiap langkah yang benar-benar dibuka pengguna.
+  useEffect(() => {
+    setVisitedSteps((prev) => (prev.includes(currentStep) ? prev : [...prev, currentStep]));
+  }, [currentStep]);
 
   const persistHistory = (next: FeasiPlantResult[]) => {
     setHistory(next);
@@ -103,6 +109,7 @@ export default function HomePage() {
       const withoutDup = history.filter((h) => !isSameScenarioSignature(h, typed));
       persistHistory([typed, ...withoutDup].slice(0, 5));
 
+      setVisitedSteps([1, 2]);
       setCurrentStep(2);
 
       if (!typed.safety.passed) {
@@ -122,6 +129,7 @@ export default function HomePage() {
   const handleResetNewProject = () => {
     setCurrentStep(1);
     setMaxReachedStep(1);
+    setVisitedSteps([1]);
     setResult(null);
     setShowPdfPreview(false);
     setErrorMsg(null);
@@ -133,9 +141,11 @@ export default function HomePage() {
     setShowPdfPreview(false);
     if (!item.safety.passed) {
       setMaxReachedStep(2);
+      setVisitedSteps([1, 2]);
       setCurrentStep(2);
     } else {
       setMaxReachedStep(5);
+      setVisitedSteps([1, 5]);
       setCurrentStep(5);
     }
   };
@@ -166,6 +176,7 @@ export default function HomePage() {
             currentStep={currentStep}
             rejectedAtStep2={Boolean(result && !result.safety.passed)}
             maxReachedStep={maxReachedStep}
+            visitedSteps={visitedSteps}
             onSelectStep={(step) =>
               setCurrentStep(step === 4 && result && !result.simulation ? 5 : step)
             }

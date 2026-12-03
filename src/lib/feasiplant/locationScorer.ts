@@ -13,22 +13,22 @@ interface IndustrialEstateSeed {
   isRpBasis?: boolean;
 }
 
-const SUPPLIER_HUBS: Record<
-  "bontang" | "cilegon" | "gresik" | "batang",
-  { name: string; lat: number; lon: number }
-> = {
+export type SupplierHubKey = "bontang" | "cilegon" | "gresik" | "batang";
+
+/** Titik wilayah pemasok (netral produk); nama pemasok spesifik datang dari template aktif. */
+const SUPPLIER_HUBS: Record<SupplierHubKey, { name: string; lat: number; lon: number }> = {
   bontang: {
-    name: "PT Kaltim Methanol Industri / Klaster Gas Bontang",
+    name: "Bontang, Kalimantan Timur",
     lat: 0.175,
     lon: 117.482,
   },
   cilegon: {
-    name: "Klaster Petrokimia Merak–Cilegon",
+    name: "Merak–Cilegon, Banten",
     lat: -6.002,
     lon: 105.998,
   },
   gresik: {
-    name: "Klaster Kimia & Pelabuhan Gresik / Surabaya",
+    name: "Gresik / Surabaya, Jawa Timur",
     lat: -7.115,
     lon: 112.608,
   },
@@ -38,6 +38,15 @@ const SUPPLIER_HUBS: Record<
     lon: 109.903,
   },
 };
+
+export interface LocationSupplierRef {
+  hubKey: SupplierHubKey;
+  /** Pemasok bahan baku utama milik template aktif. */
+  supplierName: string;
+  /** Bahan baku utama, mis. "metanol" atau "H₂". */
+  material: string;
+  isDmeRpCase: boolean;
+}
 
 const INDUSTRIAL_ESTATES: IndustrialEstateSeed[] = [
   {
@@ -50,7 +59,7 @@ const INDUSTRIAL_ESTATES: IndustrialEstateSeed[] = [
     utilityReadinessScore: 92,
     landEcosystemScore: 88,
     highlights:
-      "Dekat sumber gas alam, metanol (PT KMI), & amonia Kalimantan Timur; utilitas air dan pelabuhan khusus tersedia.",
+      "Dekat sumber gas alam dan klaster industri petrokimia Kalimantan Timur; utilitas air dan pelabuhan khusus tersedia.",
     isRpBasis: true,
   },
   {
@@ -63,7 +72,7 @@ const INDUSTRIAL_ESTATES: IndustrialEstateSeed[] = [
     utilityReadinessScore: 90,
     landEcosystemScore: 85,
     highlights:
-      "Pelabuhan laut dalam terintegrasi & dekat klaster kimia/oleokimia serta pasar Jawa Timur.",
+      "Pelabuhan laut dalam terintegrasi & dekat klaster kimia/oleokimia serta konsumen industri Jawa Timur.",
   },
   {
     id: "kiec-cilegon",
@@ -75,7 +84,7 @@ const INDUSTRIAL_ESTATES: IndustrialEstateSeed[] = [
     utilityReadinessScore: 89,
     landEcosystemScore: 86,
     highlights:
-      "Klaster petrokimia terbesar di Indonesia Barat dekat pelabuhan Ciwandan/Merak & pasar Jabodetabek.",
+      "Klaster petrokimia terbesar di Indonesia Barat dekat pelabuhan Ciwandan/Merak & konsumen industri Jabodetabek.",
   },
   {
     id: "kit-batang",
@@ -105,17 +114,40 @@ function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): nu
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+const WEIGHTS = {
+  feedstockProximity: 0.4,
+  portAccess: 0.25,
+  utilityReadiness: 0.25,
+  landEcosystem: 0.1,
+};
+
+/**
+ * Skor lokasi berbobot. Jarak bahan baku dihitung ke pemasok bahan baku utama
+ * milik template aktif. Jika template tidak punya data pemasok (ref = null),
+ * skor tidak dihitung (tidak memakai data DME sebagai pengganti).
+ */
 export function scorePlantLocations(
-  hubKey: "bontang" | "cilegon" | "gresik" | "batang" = "bontang",
-  isDmeRpCase = true
+  ref: LocationSupplierRef | null
 ): LocationRecommendationResult {
-  const hub = SUPPLIER_HUBS[hubKey] ?? SUPPLIER_HUBS.bontang;
-  const weights = {
-    feedstockProximity: 0.4,
-    portAccess: 0.25,
-    utilityReadiness: 0.25,
-    landEcosystem: 0.1,
-  };
+  const weights = WEIGHTS;
+
+  if (!ref || !SUPPLIER_HUBS[ref.hubKey]) {
+    return {
+      weights,
+      scored: false,
+      notScoredReason:
+        "Skor lokasi belum dihitung untuk produk ini: template belum punya data pemasok bahan baku utama.",
+      candidates: [],
+      badge: {
+        source: "Belum dihitung · data pemasok template belum tersedia",
+        confidence: "rendah",
+        isExampleData: true,
+      },
+    };
+  }
+
+  const hub = SUPPLIER_HUBS[ref.hubKey];
+  const isDmeRpCase = ref.isDmeRpCase;
 
   const candidates: LocationCandidate[] = INDUSTRIAL_ESTATES.map(
     (estate): LocationCandidate => {
@@ -148,7 +180,9 @@ export function scorePlantLocations(
         landEcosystemScore: estate.landEcosystemScore,
         feedstockScore,
         weightedScore,
-        highlights: estate.highlights,
+        highlights: isVerifiedBasis
+          ? `${estate.highlights} Basis lokasi RP DME (dekat pemasok metanol PT KMI).`
+          : estate.highlights,
         badge: {
           source: isVerifiedBasis
             ? "Kurasi RP DME (Bontang) + Kemenperin"
@@ -162,12 +196,14 @@ export function scorePlantLocations(
 
   return {
     weights,
-    supplierReferenceName: hub.name,
+    scored: true,
+    supplierReferenceName: `${ref.supplierName} (${hub.name})`,
+    supplierMaterial: ref.material,
     candidates,
     badge: {
       source: isDmeRpCase
         ? "Model Skoring Berbobot FeasiPlant (KIE Bontang = basis RP)"
-        : `Skoring Berbobot Kawasan Industri (acuan ${hub.name})`,
+        : `Skoring Berbobot Kawasan Industri (acuan pemasok ${ref.material}: ${ref.supplierName})`,
       confidence: "sedang",
       isExampleData: true,
     },

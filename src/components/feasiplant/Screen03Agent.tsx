@@ -32,6 +32,16 @@ export function Screen03Agent({ result, onNext, onBack }: Screen03AgentProps) {
 
   const allDone = revealedCount >= result.agentLogs.length;
 
+  // P7.2: judul hanya menyebut Semantic Scholar bila API itu benar-benar berjalan live.
+  const paperSources = result.literature.papers.map(
+    (p) => p.apiSource ?? (p.fromLiveApi ? "Semantic Scholar Live" : "Kurasi Tim")
+  );
+  const literatureTitle = paperSources.includes("Semantic Scholar Live")
+    ? "Rujukan Literatur (Semantic Scholar)"
+    : paperSources.includes("OpenAlex Live")
+    ? "Rujukan Literatur (OpenAlex + Kurasi Tim)"
+    : "Rujukan Literatur (Kurasi Tim)";
+
   return (
     <div className="flex flex-col gap-6">
       <div>
@@ -117,7 +127,7 @@ export function Screen03Agent({ result, onNext, onBack }: Screen03AgentProps) {
                 ? result.safety.caseSupported
                   ? "Semua langkah teknis & ekonomi selesai dirangkai. Sekarang mari kita lihat neraca massa, validitas model, dan Block Flow Diagram-nya."
                   : "Riset literatur awal sudah selesai, tetapi aku tidak memaksakan simulasi karena template terkalibrasi produk ini belum tersedia."
-                : "Aku sedang mencocokkan pustaka kasus terkurasi, mengambil sitasi Semantic Scholar, lalu menjalankan template simulasi..."
+                : "Aku sedang mencocokkan pustaka kasus terkurasi, mengumpulkan rujukan literatur, lalu menjalankan template simulasi..."
             }
           />
 
@@ -129,7 +139,7 @@ export function Screen03Agent({ result, onNext, onBack }: Screen03AgentProps) {
               {result.agentLogs.slice(0, revealedCount).map((step) => (
                 <div key={step.id} className="truncate">
                   <span className="text-[#6acca4]">
-                    {step.status === "failed" ? "✕" : "✓"}
+                    {step.status === "failed" ? "✕" : step.status === "skipped" ? "–" : "✓"}
                   </span>{" "}
                   <span className="text-[#f3f4f2]">
                     {step.logCommand ?? step.title}
@@ -143,7 +153,7 @@ export function Screen03Agent({ result, onNext, onBack }: Screen03AgentProps) {
           <div className="rounded-[14px] border border-[#dee1df] bg-white p-4">
             <div className="flex items-center justify-between gap-2">
               <p className="text-[13.5px] font-bold text-[#1b1f1e]">
-                Rujukan Literatur (Semantic Scholar)
+                {literatureTitle}
               </p>
             </div>
             <ul className="mt-2.5 space-y-2">

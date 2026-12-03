@@ -18,6 +18,13 @@ export function TechnicalReportPdf({ result }: TechnicalReportPdfProps) {
     month: "short",
     year: "numeric",
   });
+  const isDme =
+    simulation?.engineMode === "python_calibrated_rp" ||
+    simulation?.engineMode === "dwsim_mcp_live";
+  const productLabel =
+    economics?.productLabel ?? simulation?.productShortName ?? safety.productNormalized;
+  const locationScored =
+    !!locations && locations.scored !== false && locations.candidates.length > 0;
 
   return (
     <div className="mx-auto min-w-[680px] max-w-[900px] bg-white text-[11.5px] leading-[1.45] text-[#1b1f1e] print:min-w-0">
@@ -44,7 +51,11 @@ export function TechnicalReportPdf({ result }: TechnicalReportPdfProps) {
           <tr>
             <td className="border border-[#1b1f1e] px-3 py-1.5 text-[#5f6462]">
               Kapasitas: {result.capacityTpa.toLocaleString("id-ID")} ton/tahun ·{" "}
-              {simulation ? "Basis Kurasi RP & AACE Kelas 5" : "Saringan Keselamatan"}
+              {simulation
+                ? isDme
+                  ? "Basis Kurasi RP & AACE Kelas 5"
+                  : "Mode Eksplorasi & AACE Kelas 5"
+                : "Saringan Keselamatan"}
             </td>
             <td className="border border-[#1b1f1e] px-3 py-1.5">
               Rev: 1.0 · Tanggal: {dateFormatted}
@@ -94,7 +105,11 @@ export function TechnicalReportPdf({ result }: TechnicalReportPdfProps) {
               </td>
               <td className="border border-[#dee1df] px-3 py-1.5">
                 {safety.productNormalized} — {result.capacityTpa.toLocaleString("id-ID")}{" "}
-                ton/tahun ({simulation ? `${simulation.operatingHoursPerYear} jam/tahun` : "-"})
+                ton/tahun (
+                {simulation
+                  ? `${simulation.operatingHoursPerYear.toLocaleString("id-ID")} jam operasi/tahun`
+                  : "-"}
+                )
               </td>
             </tr>
             <tr className="bg-white">
@@ -159,7 +174,7 @@ export function TechnicalReportPdf({ result }: TechnicalReportPdfProps) {
               <tbody>
                 <tr className="bg-white">
                   <td className="border border-[#dee1df] px-3 py-1.5 font-semibold">
-                    Kondisi Reaktor (R-01)
+                    {isDme ? "Kondisi Reaktor (R-01)" : "Kondisi Reaktor"}
                   </td>
                   <td className="border border-[#dee1df] px-3 py-1.5">
                     {simulation.reactorTempC} °C, {simulation.reactorPressureBar} bar ·
@@ -167,7 +182,9 @@ export function TechnicalReportPdf({ result }: TechnicalReportPdfProps) {
                   </td>
                   <td className="border border-[#dee1df] px-3 py-1.5">
                     {simulation.validityCheck.hasWarning
-                      ? "Peringatan: di luar rentang B&L (1992)"
+                      ? isDme
+                        ? "Peringatan: di luar rentang B&L (1992)"
+                        : "Peringatan: di luar rentang model literatur"
                       : "Dalam rentang model"}
                   </td>
                 </tr>
@@ -188,7 +205,7 @@ export function TechnicalReportPdf({ result }: TechnicalReportPdfProps) {
                 </tr>
                 <tr className="bg-white">
                   <td className="border border-[#dee1df] px-3 py-1.5 font-semibold">
-                    Produk Utama DME (Aliran 9)
+                    {isDme ? "Produk Utama DME (Aliran 9)" : `Produk Utama ${productLabel}`}
                   </td>
                   <td className="border border-[#dee1df] px-3 py-1.5">
                     {simulation.massBalance.dmeProductKgPerHr.toLocaleString("id-ID")}{" "}
@@ -196,7 +213,7 @@ export function TechnicalReportPdf({ result }: TechnicalReportPdfProps) {
                   </td>
                   <td className="border border-[#dee1df] px-3 py-1.5">
                     {simulation.enableRecycle
-                      ? `Recycle CH₃OH: ${simulation.massBalance.recycleKgPerHr.toLocaleString(
+                      ? `${isDme ? "Recycle CH₃OH" : "Recycle umpan"}: ${simulation.massBalance.recycleKgPerHr.toLocaleString(
                           "id-ID"
                         )} kg/jam`
                       : "Once-through (tanpa recycle)"}
@@ -213,7 +230,9 @@ export function TechnicalReportPdf({ result }: TechnicalReportPdfProps) {
                     kg/jam
                   </td>
                   <td className="border border-[#dee1df] px-3 py-1.5">
-                    Skala dari neraca energi RP DME
+                    {isDme
+                      ? "Skala dari neraca energi RP DME"
+                      : "Neraca energi template Mode Eksplorasi (Data contoh)"}
                   </td>
                 </tr>
               </tbody>
@@ -278,15 +297,62 @@ export function TechnicalReportPdf({ result }: TechnicalReportPdfProps) {
                   Payback / ROI / IRR / BEP
                 </td>
                 <td className="border border-[#dee1df] px-3 py-1.5">
-                  Payback: {economics.paybackRangeYears[0]}–{economics.paybackRangeYears[1]}{" "}
-                  thn · ROI: {economics.roiRangePct[0]}–{economics.roiRangePct[1]}% · IRR:{" "}
-                  {economics.irrRangePct[0]}–{economics.irrRangePct[1]}% · BEP:{" "}
-                  {economics.bepPct}%
+                  {economics.paybackPointYears >= 99 ? (
+                    <>Payback: tidak balik modal pada harga dasar</>
+                  ) : (
+                    <>
+                      Payback (harga dasar): <strong>±{economics.paybackPointYears} thn</strong>{" "}
+                      (rentang {economics.paybackRangeYears[0]}–{economics.paybackRangeYears[1]}{" "}
+                      thn, ketidakpastian TCI)
+                    </>
+                  )}{" "}
+                  ·{" "}
+                  {economics.baseRoiPct !== undefined
+                    ? `ROI: ${economics.baseRoiPct}% · IRR: ${economics.baseIrrPct}%`
+                    : `ROI: ${economics.roiRangePct[0]}–${economics.roiRangePct[1]}% · IRR: ${economics.irrRangePct[0]}–${economics.irrRangePct[1]}%`}{" "}
+                  · BEP:{" "}
+                  {economics.bepReached === false ? "tidak tercapai" : `${economics.bepPct}%`}
+                  {economics.priceRiskWarning && (
+                    <span className="mt-1 block font-semibold text-[#92400e]">
+                      ⚠ {economics.priceRiskWarning}
+                    </span>
+                  )}
                 </td>
                 <td className="border border-[#dee1df] px-3 py-1.5">
-                  Sensitivitas DME ±20%
+                  Sensitivitas harga {productLabel} ±20%
                 </td>
               </tr>
+              {economics.productPriceRpPerKg !== undefined && (
+                <tr className="bg-white">
+                  <td className="border border-[#dee1df] px-3 py-1.5 font-semibold">
+                    Basis Harga &amp; Jam Operasi
+                  </td>
+                  <td className="border border-[#dee1df] px-3 py-1.5">
+                    Harga jual {productLabel}: Rp{" "}
+                    {economics.productPriceRpPerKg.toLocaleString("id-ID")}/kg
+                    {economics.feedPriceNote ? ` · Bahan baku: ${economics.feedPriceNote}` : ""}
+                    {economics.operatingHoursPerYear
+                      ? ` · ${economics.operatingHoursPerYear.toLocaleString("id-ID")} jam/tahun`
+                      : ""}
+                    {economics.annualSalesTonnes !== undefined
+                      ? ` · volume jual ${economics.annualSalesTonnes.toLocaleString("id-ID")} t/th`
+                      : ""}
+                  </td>
+                  <td className="border border-[#dee1df] px-3 py-1.5">
+                    {economics.productPriceBadge?.source ?? "Data contoh"}
+                  </td>
+                </tr>
+              )}
+              {economics.batteryLimit && (
+                <tr className="bg-[#f3f4f2]">
+                  <td className="border border-[#dee1df] px-3 py-1.5 font-semibold">
+                    Batas Pabrik (Battery Limit)
+                  </td>
+                  <td colSpan={2} className="border border-[#dee1df] px-3 py-1.5">
+                    {economics.batteryLimit}
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
           <p className="mt-1.5 text-[10px] text-[#5f6462]">{economics.costIndexNote}</p>
@@ -306,13 +372,18 @@ export function TechnicalReportPdf({ result }: TechnicalReportPdfProps) {
                   Kandidat Lokasi Teratas
                 </td>
                 <td className="border border-[#dee1df] px-3 py-1.5">
-                  {locations.candidates
-                    .slice(0, 3)
-                    .map(
-                      (c, idx) =>
-                        `${idx + 1}. ${c.name} (skor ${c.weightedScore}/100, ${c.distanceToSupplierKm} km ke KMI)`
-                    )
-                    .join(" · ")}
+                  {locationScored
+                    ? locations.candidates
+                        .slice(0, 3)
+                        .map(
+                          (c, idx) =>
+                            `${idx + 1}. ${c.name} (skor ${c.weightedScore}/100, ${c.distanceToSupplierKm} km ke pemasok ${
+                              locations.supplierMaterial ?? "bahan baku"
+                            })`
+                        )
+                        .join(" · ")
+                    : locations.notScoredReason ??
+                      "Skor lokasi belum dihitung untuk produk ini."}
                 </td>
               </tr>
             )}
